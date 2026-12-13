@@ -55,8 +55,6 @@ fun SettingsScreen(
     onLogout: () -> Unit,
     onOpenResources: () -> Unit
 ) {
-    var notificationsEnabled by remember { mutableStateOf(false) }
-    var aiEnabled by remember { mutableStateOf(false) }
     var entrySoundEnabled by remember {
         mutableStateOf(RepositoryProvider.entrySoundEnabled())
     }
@@ -149,7 +147,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = account.dni,
+                            text = "•••• ${account.dni.takeLast(4)}",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
@@ -193,24 +191,6 @@ fun SettingsScreen(
                 entrySoundEnabled = enabled
                 RepositoryProvider.setEntrySoundEnabled(enabled)
             }
-        )
-
-        SettingsToggle(
-            icon = Icons.Outlined.Notifications,
-            title = "Notificaciones",
-            subtitle = "Avisos de vencimientos",
-            checked = notificationsEnabled,
-            enabled = false,
-            onCheckedChange = { notificationsEnabled = it }
-        )
-
-        SettingsToggle(
-            icon = Icons.Outlined.AutoAwesome,
-            title = "Asistente IA",
-            subtitle = "Se activará al configurar el backend",
-            checked = aiEnabled,
-            enabled = false,
-            onCheckedChange = { aiEnabled = it }
         )
 
         SettingsRow(
