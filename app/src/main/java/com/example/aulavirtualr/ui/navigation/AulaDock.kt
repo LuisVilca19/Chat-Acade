@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,14 +30,20 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 data class BottomItem(
     val route: String,
     val label: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val emphasized: Boolean = false
 )
 
+/**
+ * Dock inferior de cuatro destinos. El asistente se destaca con un
+ * círculo turquesa para que sea el punto de entrada del módulo diferencial.
+ */
 @Composable
 fun AulaDock(
     items: List<BottomItem>,
@@ -47,15 +54,18 @@ fun AulaDock(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(30.dp),
-            color = Color(0xCC0A0A0A),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-            shadowElevation = 18.dp
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+            ),
+            shadowElevation = 14.dp
         ) {
             Box {
                 Box(
@@ -67,7 +77,7 @@ fun AulaDock(
                             Brush.horizontalGradient(
                                 listOf(
                                     Color.Transparent,
-                                    Color.White.copy(alpha = 0.24f),
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
                                     Color.Transparent
                                 )
                             )
@@ -77,18 +87,22 @@ fun AulaDock(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                        .padding(horizontal = 6.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     items.forEach { item ->
                         val selected = currentRoute == item.route
                         val contentColor by animateColorAsState(
-                            targetValue = if (selected) Color.White else Color(0xFF8A8A8A),
+                            targetValue = when {
+                                item.emphasized -> MaterialTheme.colorScheme.secondary
+                                selected -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             label = "dockColor"
                         )
                         val iconScale by animateFloatAsState(
-                            targetValue = if (selected) 1.08f else 1f,
+                            targetValue = if (selected) 1.06f else 1f,
                             label = "dockScale"
                         )
 
@@ -97,32 +111,66 @@ fun AulaDock(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(20.dp))
                                 .clickable { onSelect(item.route) }
-                                .padding(vertical = 6.dp),
+                                .padding(vertical = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        if (selected) Color.White.copy(alpha = 0.10f)
-                                        else Color.Transparent
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = item.icon,
-                                    contentDescription = item.label,
-                                    tint = contentColor,
+                            if (item.emphasized) {
+                                Box(
                                     modifier = Modifier
-                                        .size(20.dp)
+                                        .size(46.dp)
                                         .scale(iconScale)
-                                )
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(
+                                                    MaterialTheme.colorScheme.secondary,
+                                                    MaterialTheme.colorScheme.tertiary
+                                                )
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = item.icon,
+                                        contentDescription = item.label,
+                                        tint = MaterialTheme.colorScheme.onSecondary,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(
+                                            if (selected) {
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                            } else {
+                                                Color.Transparent
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = item.icon,
+                                        contentDescription = item.label,
+                                        tint = contentColor,
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .scale(iconScale)
+                                    )
+                                }
                             }
+
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 text = item.label,
                                 style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected || item.emphasized) {
+                                    FontWeight.SemiBold
+                                } else {
+                                    FontWeight.Medium
+                                },
                                 color = contentColor,
                                 maxLines = 1
                             )

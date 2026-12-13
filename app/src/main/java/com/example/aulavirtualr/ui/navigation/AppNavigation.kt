@@ -4,8 +4,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SpaceDashboard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -17,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -27,6 +29,7 @@ import androidx.navigation.navArgument
 import com.example.aulavirtualr.data.RepositoryProvider
 import com.example.aulavirtualr.data.model.Activity
 import com.example.aulavirtualr.ui.screens.activity.ActivityScreen
+import com.example.aulavirtualr.ui.screens.assistant.AssistantScreen
 import com.example.aulavirtualr.ui.screens.calendar.CalendarScreen
 import com.example.aulavirtualr.ui.screens.course.CourseScreen
 import com.example.aulavirtualr.ui.screens.courses.CoursesScreen
@@ -34,6 +37,7 @@ import com.example.aulavirtualr.ui.screens.home.HomeScreen
 import com.example.aulavirtualr.ui.screens.login.LoginScreen
 import com.example.aulavirtualr.ui.screens.resources.ResourcesScreen
 import com.example.aulavirtualr.ui.screens.settings.SettingsScreen
+import com.example.aulavirtualr.ui.screens.spaces.SpacesScreen
 import com.example.aulavirtualr.ui.screens.splash.SplashScreen
 import com.example.aulavirtualr.ui.screens.tasks.TasksScreen
 import kotlinx.coroutines.launch
@@ -41,6 +45,8 @@ import kotlinx.coroutines.launch
 private const val ROUTE_SPLASH = "splash"
 private const val ROUTE_LOGIN = "login"
 private const val ROUTE_HOME = "home"
+private const val ROUTE_SPACES = "spaces"
+private const val ROUTE_ASSISTANT = "assistant"
 private const val ROUTE_COURSES = "courses"
 private const val ROUTE_TASKS = "tasks"
 private const val ROUTE_CALENDAR = "calendar"
@@ -51,9 +57,9 @@ private const val ROUTE_ACTIVITY = "activity"
 
 private val bottomItems = listOf(
     BottomItem(ROUTE_HOME, "Inicio", Icons.Outlined.Home),
-    BottomItem(ROUTE_COURSES, "Cursos", Icons.AutoMirrored.Outlined.MenuBook),
-    BottomItem(ROUTE_TASKS, "Tareas", Icons.AutoMirrored.Outlined.Assignment),
-    BottomItem(ROUTE_CALENDAR, "Calendario", Icons.Outlined.CalendarMonth)
+    BottomItem(ROUTE_SPACES, "Espacios", Icons.Outlined.SpaceDashboard),
+    BottomItem(ROUTE_ASSISTANT, "Asistente", Icons.Outlined.AutoAwesome, emphasized = true),
+    BottomItem(ROUTE_SETTINGS, "Ajustes", Icons.Outlined.Settings)
 )
 
 @Composable
@@ -77,13 +83,16 @@ fun AppNavigation() {
     val showBottomBar = currentRoute != null &&
         currentRoute != ROUTE_SPLASH &&
         currentRoute != ROUTE_LOGIN &&
-        currentRoute != ROUTE_SETTINGS &&
         !(currentRoute == ROUTE_HOME &&
             dashboard.loading &&
             dashboard.courses.isEmpty())
     val dockRoute = when {
         currentRoute?.startsWith("$ROUTE_COURSE/") == true ||
-            currentRoute?.startsWith("$ROUTE_ACTIVITY/") == true -> ROUTE_HOME
+            currentRoute?.startsWith("$ROUTE_ACTIVITY/") == true ||
+            currentRoute == ROUTE_COURSES ||
+            currentRoute == ROUTE_TASKS ||
+            currentRoute == ROUTE_CALENDAR ||
+            currentRoute == ROUTE_RESOURCES -> ROUTE_HOME
         else -> currentRoute
     }
 
@@ -178,16 +187,29 @@ fun AppNavigation() {
                     onTaskClick = { activity -> openActivity(activity) },
                     onSeeAllTasks = { navigateToTab(ROUTE_TASKS) },
                     onSeeAllCourses = { navigateToTab(ROUTE_COURSES) },
-                    onSettingsClick = {
-                        navController.navigate(ROUTE_SETTINGS) {
-                            launchSingleTop = true
-                        }
-                    },
+                    onSettingsClick = { navigateToTab(ROUTE_SETTINGS) },
                     onResourcesClick = {
                         navController.navigate(ROUTE_RESOURCES) {
                             launchSingleTop = true
                         }
-                    }
+                    },
+                    onOpenSpaces = { navigateToTab(ROUTE_SPACES) },
+                    onOpenAssistant = { navigateToTab(ROUTE_ASSISTANT) },
+                    onOpenCalendar = { navigateToTab(ROUTE_CALENDAR) }
+                )
+            }
+
+            composable(ROUTE_SPACES) {
+                SpacesScreen(
+                    onActivityClick = { activity -> openActivity(activity) },
+                    onOpenAssistant = { navigateToTab(ROUTE_ASSISTANT) }
+                )
+            }
+
+            composable(ROUTE_ASSISTANT) {
+                AssistantScreen(
+                    onOpenSpaces = { navigateToTab(ROUTE_SPACES) },
+                    onOpenTask = { activity -> openActivity(activity) }
                 )
             }
 

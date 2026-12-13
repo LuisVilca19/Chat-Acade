@@ -1,5 +1,6 @@
 package com.example.aulavirtualr.ui.screens.home
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,16 +18,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.outlined.Slideshow
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,13 +46,16 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,15 +66,26 @@ import com.example.aulavirtualr.data.model.Activity
 import com.example.aulavirtualr.data.model.ActivityStatus
 import com.example.aulavirtualr.data.model.ActivityType
 import com.example.aulavirtualr.data.model.Course
-import com.example.aulavirtualr.data.model.Week
 import com.example.aulavirtualr.ui.components.AulaLoading
-import com.example.aulavirtualr.ui.components.CourseCard
 import com.example.aulavirtualr.ui.components.EmptyState
-import com.example.aulavirtualr.ui.components.ExpandableSection
-import com.example.aulavirtualr.ui.components.SectionTitle
-import com.example.aulavirtualr.ui.components.TaskRow
-import com.example.aulavirtualr.ui.util.formatShortDate
+import com.example.aulavirtualr.ui.components.StatusChip
+import com.example.aulavirtualr.ui.theme.UnamBlue
+import com.example.aulavirtualr.ui.util.formatDueDate
+import com.example.aulavirtualr.ui.util.relativeDueLabel
 import java.time.LocalDateTime
+
+private data class PlannerTemplate(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector
+)
+
+private val plannerTemplates = listOf(
+    PlannerTemplate("Informe", "Técnico o académico", Icons.Outlined.Description),
+    PlannerTemplate("Laboratorio", "Práctica y resultados", Icons.Outlined.Science),
+    PlannerTemplate("Ensayo", "Argumento y fuentes", Icons.Outlined.EditNote),
+    PlannerTemplate("Presentación", "Diapositivas", Icons.Outlined.Slideshow)
+)
 
 @Composable
 fun HomeScreen(
@@ -69,255 +94,141 @@ fun HomeScreen(
     onSeeAllTasks: () -> Unit,
     onSeeAllCourses: () -> Unit,
     onSettingsClick: () -> Unit,
-    onResourcesClick: () -> Unit
+    onResourcesClick: () -> Unit,
+    onOpenSpaces: () -> Unit,
+    onOpenAssistant: () -> Unit,
+    onOpenCalendar: () -> Unit
 ) {
     val dashboard by RepositoryProvider.dashboard.state.collectAsState()
+    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
         RepositoryProvider.dashboard.refresh()
     }
 
-    val courses = dashboard.courses
-    val pending = dashboard.activities.filter {
-        it.type == ActivityType.TAREA && it.status != ActivityStatus.COMPLETO
-    }
-    val currentWeek = dashboard.currentWeek
-    val loading = dashboard.loading
-    val activitiesLoading = dashboard.activitiesLoading
-    val error = dashboard.error
-
-    if (dashboard.loading && courses.isEmpty()) {
+    if (dashboard.loading && dashboard.courses.isEmpty()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
             contentAlignment = Alignment.Center
         ) {
-            AulaLoading(message = "Cargando tu aula...")
+            AulaLoading(message = "Preparando tu espacio...")
         }
         return
     }
 
     val now = LocalDateTime.now()
+    val pending = dashboard.activities.filter {
+        it.type == ActivityType.TAREA && it.status != ActivityStatus.COMPLETO
+    }
     val upcoming = pending
         .filter { it.dueDate != null && it.dueDate.isAfter(now) }
         .sortedBy { it.dueDate }
     val overdue = pending
         .filter { it.dueDate != null && !it.dueDate.isAfter(now) }
         .sortedByDescending { it.dueDate }
-    val courseLabels = courses.associate { it.id to it.code }
 
-    val listState = rememberLazyListState()
+    val nextTask = upcoming.firstOrNull()
+    val spaces = (upcoming + overdue).distinctBy { it.id }
+    val courseLabels = dashboard.courses.associate { it.id to it.code }
+    val firstName = RepositoryProvider.displayName()
+        .trim()
+        .substringBefore(' ')
+        .ifBlank { "estudiante" }
 
     LazyColumn(
-        state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 20.dp, top = 14.dp, end = 20.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.logo_app),
-                    contentDescription = null,
-                    modifier = Modifier.size(38.dp)
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Hola, ${RepositoryProvider.displayName()}",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Periodo ${RepositoryProvider.period()}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                ) {
-                    Text(
-                        text = "2026-II",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-                IconButton(onClick = onSettingsClick) {
-                    Icon(
-                        imageVector = Icons.Outlined.Settings,
-                        contentDescription = "Ajustes",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        if (loading && courses.isEmpty()) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.onBackground)
-                }
-            }
-        }
-
-        if (error != null) {
-            item {
-                EmptyState(
-                    icon = Icons.Outlined.Warning,
-                    title = "No se pudieron cargar los datos",
-                    message = error
-                )
-            }
-        }
-
-        item {
-            currentWeek?.let { CurrentWeekCard(it) }
-        }
-
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatCard(
-                    title = "Pendientes",
-                    value = upcoming.size.toString(),
-                    icon = Icons.AutoMirrored.Outlined.Assignment,
-                    modifier = Modifier.weight(1f)
-                )
-                StatCard(
-                    title = "Cursos",
-                    value = courses.size.toString(),
-                    icon = Icons.AutoMirrored.Outlined.MenuBook,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        if (dashboard.syncingStatuses) {
-            item {
-                Text(
-                    text = "Sincronizando estados de todas las tareas...",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onResourcesClick),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.CloudUpload,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Mis Recursos",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Subir archivos al aula virtual",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text(
-                        text = "Abrir",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-        }
-
-        item {
-            SectionTitle(
-                title = "Por vencer",
-                action = "Ver todas",
-                onAction = onSeeAllTasks
+        item(key = "header") {
+            HomeHeader(
+                firstName = firstName,
+                period = RepositoryProvider.period(),
+                onCalendarClick = onOpenCalendar,
+                onSettingsClick = onSettingsClick
             )
         }
 
-        if (activitiesLoading && upcoming.isEmpty()) {
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onBackground
+        item(key = "planner") {
+            PlannerHero(onOpenAssistant = onOpenAssistant)
+        }
+
+        if (dashboard.error != null) {
+            item(key = "error") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    EmptyState(
+                        icon = Icons.Outlined.Schedule,
+                        title = "No se pudieron cargar tus tareas",
+                        message = dashboard.error.orEmpty()
                     )
-                    Text(
-                        text = "Actualizando estados de la semana...",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    TextButton(
+                        onClick = { RepositoryProvider.dashboard.refresh(force = true) },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Text("Reintentar")
+                    }
                 }
             }
-        } else if (upcoming.isEmpty()) {
-            item {
-                EmptyState(
-                    icon = Icons.AutoMirrored.Outlined.Assignment,
-                    title = "No tienes entregas próximas",
-                    message = "Cuando se acerque una fecha, aparecerá aquí."
-                )
-            }
-        } else {
-            items(upcoming.take(4)) { activity ->
-                TaskRow(
-                    activity = activity,
-                    courseLabel = courseLabels[activity.courseId],
-                    onClick = { onTaskClick(activity) }
+        }
+
+        if (nextTask != null) {
+            item(key = "next-task") {
+                SectionHeader(title = "Próxima entrega")
+                Spacer(Modifier.height(8.dp))
+                NextTaskCard(
+                    activity = nextTask,
+                    courseLabel = courseLabels[nextTask.courseId],
+                    onClick = { onTaskClick(nextTask) }
                 )
             }
         }
 
-        if (overdue.isNotEmpty()) {
-            item {
-                ExpandableSection(
-                    title = "Vencidas",
-                    count = overdue.size,
-                    initiallyExpanded = false
+        item(key = "spaces") {
+            SectionHeader(
+                title = "Seguir planificando",
+                action = "Ver todo",
+                onAction = onOpenSpaces
+            )
+        }
+
+        if (spaces.isEmpty()) {
+            item(key = "spaces-empty") {
+                if (dashboard.activitiesLoading) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Text(
+                            text = "Cargando consignas...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    EmptyState(
+                        icon = Icons.Outlined.Schedule,
+                        title = "Nada pendiente",
+                        message = "Cuando tengas una consigna, aparecerá aquí para planificarla."
+                    )
+                }
+            }
+        } else {
+            item(key = "spaces-row") {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(end = 4.dp)
                 ) {
-                    overdue.forEach { activity ->
-                        TaskRow(
+                    items(spaces.take(6), key = { it.id }) { activity ->
+                        SpaceCard(
                             activity = activity,
                             courseLabel = courseLabels[activity.courseId],
                             onClick = { onTaskClick(activity) }
@@ -327,62 +238,184 @@ fun HomeScreen(
             }
         }
 
-        item {
-            SectionTitle(
-                title = "Tus cursos",
-                action = "Ver todos",
-                onAction = onSeeAllCourses
-            )
+        item(key = "templates-header") {
+            SectionHeader(title = "Empezar")
         }
 
-        items(courses.take(3)) { course ->
-            CourseCard(
-                course = course,
-                onClick = { onCourseClick(course.id) }
+        item(key = "templates") {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(end = 4.dp)
+            ) {
+                items(plannerTemplates, key = { it.title }) { template ->
+                    TemplateCard(
+                        template = template,
+                        onClick = onOpenAssistant
+                    )
+                }
+            }
+        }
+
+        item(key = "quick-header") {
+            SectionHeader(title = "Acciones rápidas")
+        }
+
+        item(key = "quick-actions") {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickAction(
+                    icon = Icons.Outlined.PhotoCamera,
+                    label = "Foto",
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        Toast.makeText(
+                            context,
+                            "Próximamente: captura de consigna con cámara",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                )
+                QuickAction(
+                    icon = Icons.Outlined.CloudDownload,
+                    label = "SIGEUN",
+                    modifier = Modifier.weight(1f),
+                    onClick = onSeeAllCourses
+                )
+                QuickAction(
+                    icon = Icons.Outlined.Mic,
+                    label = "Voz",
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        Toast.makeText(
+                            context,
+                            "Próximamente: nota de voz",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                )
+            }
+        }
+
+        item(key = "explore") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "chip-courses") {
+                    AssistChip(onClick = onSeeAllCourses, label = { Text("Cursos") })
+                }
+                item(key = "chip-tasks") {
+                    AssistChip(onClick = onSeeAllTasks, label = { Text("Tareas") })
+                }
+                item(key = "chip-calendar") {
+                    AssistChip(onClick = onOpenCalendar, label = { Text("Calendario") })
+                }
+                item(key = "chip-resources") {
+                    AssistChip(onClick = onResourcesClick, label = { Text("Mis Recursos") })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeHeader(
+    firstName: String,
+    period: Int,
+    onCalendarClick: () -> Unit,
+    onSettingsClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(UnamBlue),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.logo_app),
+                contentDescription = null,
+                modifier = Modifier.size(28.dp)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Hola, $firstName",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "Periodo $period",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        IconButton(onClick = onCalendarClick) {
+            Icon(
+                imageVector = Icons.Outlined.CalendarMonth,
+                contentDescription = "Calendario",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        IconButton(onClick = onSettingsClick) {
+            Icon(
+                imageVector = Icons.Outlined.Settings,
+                contentDescription = "Ajustes",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
 
 @Composable
-private fun CurrentWeekCard(week: Week) {
-    Card(
+private fun PlannerHero(onOpenAssistant: () -> Unit) {
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Outlined.CalendarMonth,
+                    imageVector = Icons.Outlined.AutoAwesome,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Semana ${week.number} · ${week.unit}",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "ASISTENTE DE PLANIFICACIÓN",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
             Text(
-                text = week.topic,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                text = "¿Qué vamos a planificar hoy?",
+                style = MaterialTheme.typography.headlineMedium
             )
-            if (week.startDate != null && week.endDate != null) {
-                Text(
-                    text = "${week.startDate.formatShortDate()} — ${week.endDate.formatShortDate()}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            Text(
+                text = "Convierte una consigna en un plan con fechas, requisitos y checklist.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(
+                onClick = onOpenAssistant,
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text("Abrir asistente")
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Outlined.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -390,42 +423,222 @@ private fun CurrentWeekCard(week: Week) {
 }
 
 @Composable
-private fun StatCard(
+private fun SectionHeader(
     title: String,
-    value: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier
+    action: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f)
+        )
+        if (action != null && onAction != null) {
+            TextButton(onClick = onAction) {
+                Text(action, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NextTaskCard(
+    activity: Activity,
+    courseLabel: String?,
+    onClick: () -> Unit
 ) {
     Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(26.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CourseCode(courseLabel ?: activity.courseId)
+                Spacer(Modifier.weight(1f))
+                StatusChip(status = activity.status)
+            }
+            Text(
+                text = activity.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.width(10.dp))
-            Column {
+            activity.dueDate?.let { due ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.Schedule,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "${due.formatDueDate()} · ${due.relativeDueLabel()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpaceCard(
+    activity: Activity,
+    courseLabel: String?,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .width(238.dp)
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CourseCode(courseLabel ?: activity.courseId)
+                Spacer(Modifier.weight(1f))
+                StatusChip(status = activity.status)
+            }
+            Text(
+                text = activity.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Sin plan · toca para empezar",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            activity.dueDate?.let { due ->
                 Text(
-                    text = value,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = title,
+                    text = due.relativeDueLabel(),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun TemplateCard(
+    template: PlannerTemplate,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .width(142.dp)
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = template.icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+            Text(
+                text = template.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = template.subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickAction(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun CourseCode(label: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shape = RoundedCornerShape(50)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+        )
     }
 }
