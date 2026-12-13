@@ -35,11 +35,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.FormatQuote
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Search
@@ -53,6 +56,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,6 +80,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -406,16 +411,29 @@ fun AssistantScreen(
             }
 
             item(key = "suggestions") {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    assistantSuggestions.forEach { suggestion ->
-                        AssistChip(
-                            onClick = {
-                                notify("Próximamente: $suggestion")
-                            },
-                            label = { Text(suggestion) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QuickActionChip(
+                            label = assistantSuggestions[0],
+                            modifier = Modifier.weight(1f),
+                            onClick = { notify("Próximamente: ${assistantSuggestions[0]}") }
+                        )
+                        QuickActionChip(
+                            label = assistantSuggestions[1],
+                            modifier = Modifier.weight(1f),
+                            onClick = { notify("Próximamente: ${assistantSuggestions[1]}") }
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QuickActionChip(
+                            label = assistantSuggestions[2],
+                            modifier = Modifier.weight(1f),
+                            onClick = { notify("Próximamente: ${assistantSuggestions[2]}") }
+                        )
+                        QuickActionChip(
+                            label = assistantSuggestions[3],
+                            modifier = Modifier.weight(1f),
+                            onClick = { notify("Próximamente: ${assistantSuggestions[3]}") }
                         )
                     }
                 }
@@ -748,29 +766,57 @@ private fun ThreadRow(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                text = thread.title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "${thread.course} · ${thread.date}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = thread.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = thread.status,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Spacer(Modifier.width(8.dp))
+                ThreadStatusBadge(thread.status)
             }
+            Text(
+                text = "${thread.course} · ${thread.date}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
+    }
+}
+
+@Composable
+private fun ThreadStatusBadge(status: String) {
+    val background = when (status) {
+        "PDF" -> MaterialTheme.colorScheme.primary
+        "Plan" -> MaterialTheme.colorScheme.secondaryContainer
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val foreground = when (status) {
+        "PDF" -> MaterialTheme.colorScheme.onPrimary
+        "Plan" -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        color = background,
+        contentColor = foreground,
+        shape = RoundedCornerShape(50),
+        border = if (status == "Borrador") {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+        } else {
+            null
+        }
+    ) {
+        Text(
+            text = status,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
     }
 }
 
@@ -846,23 +892,89 @@ private fun SpecPanel(
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "¿Requiere fuentes?",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Citas y referencias en el documento",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (spec.requiresSources) {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (spec.requiresSources) {
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                        }
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (spec.requiresSources) {
+                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.FormatQuote,
+                                contentDescription = null,
+                                tint = if (spec.requiresSources) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "¿Requiere fuentes?",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (spec.requiresSources) {
+                                    "Sí · citas y referencias"
+                                } else {
+                                    "No · sin citas"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (spec.requiresSources) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Switch(
+                            checked = spec.requiresSources,
+                            onCheckedChange = { onSpecChange(spec.copy(requiresSources = it)) },
+                            thumbContent = if (spec.requiresSources) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            } else {
+                                null
+                            }
                         )
                     }
-                    Switch(
-                        checked = spec.requiresSources,
-                        onCheckedChange = { onSpecChange(spec.copy(requiresSources = it)) }
-                    )
                 }
 
                 SpecSectionTitle("Base del diseño")
@@ -877,19 +989,54 @@ private fun SpecPanel(
                 }
 
                 SpecSectionTitle("Datos de portada")
-                SpecField("Título", spec.title) { onSpecChange(spec.copy(title = it)) }
-                SpecField("Subtítulo", spec.subtitle) { onSpecChange(spec.copy(subtitle = it)) }
-                SpecField("Tipo de trabajo", spec.workType) {
-                    onSpecChange(spec.copy(workType = it))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SpecField("Título", spec.title) { onSpecChange(spec.copy(title = it)) }
+                        SpecField("Subtítulo", spec.subtitle) {
+                            onSpecChange(spec.copy(subtitle = it))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SpecField(
+                                label = "Tipo de trabajo",
+                                value = spec.workType,
+                                modifier = Modifier.weight(1.2f)
+                            ) { onSpecChange(spec.copy(workType = it)) }
+                            SpecField(
+                                label = "Curso",
+                                value = spec.course,
+                                modifier = Modifier.weight(0.8f)
+                            ) { onSpecChange(spec.copy(course = it)) }
+                        }
+                        SpecField("Docente", spec.teacher) { onSpecChange(spec.copy(teacher = it)) }
+                        SpecField("Estudiante(s)", spec.students) {
+                            onSpecChange(spec.copy(students = it))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SpecField(
+                                label = "Periodo",
+                                value = spec.period,
+                                modifier = Modifier.weight(0.8f)
+                            ) { onSpecChange(spec.copy(period = it)) }
+                            SpecField(
+                                label = "Fecha",
+                                value = spec.date,
+                                modifier = Modifier.weight(1.2f)
+                            ) { onSpecChange(spec.copy(date = it)) }
+                        }
+                        SpecField("Lugar", spec.place) { onSpecChange(spec.copy(place = it)) }
+                    }
                 }
-                SpecField("Curso", spec.course) { onSpecChange(spec.copy(course = it)) }
-                SpecField("Docente", spec.teacher) { onSpecChange(spec.copy(teacher = it)) }
-                SpecField("Estudiante(s)", spec.students) {
-                    onSpecChange(spec.copy(students = it))
-                }
-                SpecField("Periodo", spec.period) { onSpecChange(spec.copy(period = it)) }
-                SpecField("Lugar", spec.place) { onSpecChange(spec.copy(place = it)) }
-                SpecField("Fecha", spec.date) { onSpecChange(spec.copy(date = it)) }
 
                 SpecSectionTitle("Estructura")
                 spec.sections.forEachIndexed { index, section ->
@@ -1021,24 +1168,45 @@ private fun SpecPanel(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
 
-            Row(
+            Column(
                 modifier = Modifier.padding(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
-                    onClick = onApply,
-                    modifier = Modifier.weight(1f),
-                    shape = MaterialTheme.shapes.small
-                ) {
-                    Text("Aplicar")
-                }
-                Button(
-                    onClick = onDevelop,
-                    modifier = Modifier.weight(1f),
-                    shape = MaterialTheme.shapes.small,
-                    enabled = spec.title.isNotBlank() && spec.sections.isNotEmpty()
-                ) {
-                    Text("Desarrollar")
+                Text(
+                    text = "Aplicar guarda los ajustes · Desarrollar genera el documento",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = onApply,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.small
+                    ) {
+                        Icon(
+                            Icons.Outlined.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Aplicar")
+                    }
+                    Button(
+                        onClick = onDevelop,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.small,
+                        enabled = spec.title.isNotBlank() && spec.sections.isNotEmpty()
+                    ) {
+                        Icon(
+                            Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Desarrollar")
+                    }
                 }
             }
         }
@@ -1060,17 +1228,53 @@ private fun SpecSectionTitle(title: String) {
 private fun SpecField(
     label: String,
     value: String,
+    modifier: Modifier = Modifier,
     onValueChange: (String) -> Unit
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         label = { Text(label) },
         singleLine = true,
         shape = MaterialTheme.shapes.small,
         textStyle = MaterialTheme.typography.bodyMedium
     )
+}
+
+@Composable
+private fun QuickActionChip(
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .height(44.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
 }
 
 @Composable
@@ -1081,6 +1285,9 @@ private fun PlanPreview() {
         "Checklist de entregables" to false,
         "Preguntas para el docente" to false
     )
+    val done = items.count { it.second }
+    val total = items.size
+    val progress = done.toFloat() / total
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1107,18 +1314,41 @@ private fun PlanPreview() {
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                Spacer(Modifier.weight(1f))
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = "$done de $total",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
             }
 
-            items.forEach { (label, done) ->
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50)),
+                color = MaterialTheme.colorScheme.secondary,
+                trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+            )
+
+            items.forEach { (label, isDone) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = if (done) {
+                        imageVector = if (isDone) {
                             Icons.Outlined.CheckCircle
                         } else {
                             Icons.Outlined.Circle
                         },
                         contentDescription = null,
-                        tint = if (done) {
+                        tint = if (isDone) {
                             MaterialTheme.colorScheme.secondary
                         } else {
                             MaterialTheme.colorScheme.outline
@@ -1141,11 +1371,21 @@ private fun PlanPreview() {
                 enabled = false,
                 shape = MaterialTheme.shapes.small
             ) {
+                Icon(
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(6.dp))
                 Text("Exportar .md")
             }
 
             Text(
-                text = "Se habilitará cuando el plan esté generado.",
+                text = if (done == total) {
+                    "Listo para exportar."
+                } else {
+                    "La exportación se habilita cuando el plan esté completo."
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
