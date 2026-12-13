@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.aulavirtualr.R
 import com.example.aulavirtualr.data.RepositoryProvider
+import com.example.aulavirtualr.ui.theme.UnamBlue
 import com.example.aulavirtualr.data.remote.sigeun.SessionExpiredException
 import com.example.aulavirtualr.data.remote.sigeun.SigeunApiException
 import com.example.aulavirtualr.data.remote.sigeun.TwoFactorRequiredException
@@ -123,8 +124,8 @@ fun LoginScreen(
                 modifier = Modifier
                     .size(92.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                    .background(UnamBlue)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
