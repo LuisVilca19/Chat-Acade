@@ -1,7 +1,16 @@
 package com.example.aulavirtualr.ui.screens.assistant
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +18,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,32 +27,41 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,10 +71,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -65,9 +87,13 @@ import com.example.aulavirtualr.data.RepositoryProvider
 import com.example.aulavirtualr.data.model.Activity
 import com.example.aulavirtualr.data.model.ActivityStatus
 import com.example.aulavirtualr.data.model.ActivityType
+import com.example.aulavirtualr.data.model.Course
 import com.example.aulavirtualr.ui.util.relativeDueLabel
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 private val assistantSuggestions = listOf(
     "Analizar consigna",
@@ -75,6 +101,113 @@ private val assistantSuggestions = listOf(
     "Revisar rúbrica",
     "Preguntas para el docente"
 )
+
+private enum class WorkspacePanel { NONE, THREADS, SPEC }
+
+@Serializable
+private enum class WorkFormat(val label: String, val enabled: Boolean = true) {
+    PDF("PDF"),
+    DOCX("DOCX"),
+    PPTX("PPTX", enabled = false)
+}
+
+@Serializable
+private enum class DesignBase(val label: String) {
+    FORMAL("Formal"),
+    CASUAL("Casual")
+}
+
+@Serializable
+private enum class WorkLength(val label: String) {
+    CORTA("Corta"),
+    MEDIA("Media"),
+    LARGA("Larga")
+}
+
+@Serializable
+private enum class WorkTone(val label: String) {
+    FORMAL("Formal"),
+    CASUAL("Casual")
+}
+
+@Serializable
+private data class WorkSpec(
+    val format: WorkFormat = WorkFormat.PDF,
+    val requiresSources: Boolean = true,
+    val designBase: DesignBase = DesignBase.FORMAL,
+    val title: String = "Nuevo trabajo",
+    val subtitle: String = "",
+    val workType: String = "Informe técnico",
+    val course: String = "",
+    val teacher: String = "",
+    val students: String = "",
+    val period: String = "",
+    val place: String = "Ilo, Moquegua — Perú",
+    val date: String = "",
+    val sections: List<String> = listOf(
+        "Introducción",
+        "Problema y usuario",
+        "Objetivos y alcance",
+        "Arquitectura",
+        "Pruebas",
+        "Conclusiones"
+    ),
+    val length: WorkLength = WorkLength.MEDIA,
+    val tone: WorkTone = WorkTone.FORMAL,
+    val fileName: String = "Informe",
+    val sources: List<String> = listOf("Consigna", "Rúbrica")
+)
+
+private data class ThreadSummary(
+    val id: String,
+    val title: String,
+    val course: String,
+    val date: String,
+    val status: String,
+    val pinned: Boolean = false
+)
+
+private val sampleThreads = listOf(
+    ThreadSummary("1", "PROYECTO FINAL", "IS-723", "17 dic", "Plan", pinned = true),
+    ThreadSummary("2", "Informe de laboratorio", "IS-621", "12 dic", "Borrador"),
+    ThreadSummary("3", "Ensayo de BI", "IS-622", "10 dic", "PDF"),
+    ThreadSummary("4", "Presentación de RA", "IS-625", "8 dic", "Plan")
+)
+
+private val specJson = Json { ignoreUnknownKeys = true }
+
+private val PanelSaver = Saver<WorkspacePanel, String>(
+    save = { it.name },
+    restore = { WorkspacePanel.valueOf(it) }
+)
+
+private val WorkSpecSaver = Saver<WorkSpec, String>(
+    save = { specJson.encodeToString(WorkSpec.serializer(), it) },
+    restore = { specJson.decodeFromString(WorkSpec.serializer(), it) }
+)
+
+private fun buildDefaultSpec(
+    task: Activity?,
+    course: Course?,
+    student: String,
+    period: Int
+): WorkSpec {
+    val title = task?.title?.trim()?.takeIf { it.isNotEmpty() } ?: "Nuevo trabajo"
+    val date = task?.dueDate?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")).orEmpty()
+    val fileName = "Informe_" + title.replace(Regex("[^A-Za-z0-9]+"), "_").trim('_')
+    val periodLabel = period.toString().let {
+        if (it.length == 5) "${it.take(4)}-${it.last()}" else it
+    }
+    return WorkSpec(
+        title = title,
+        course = course?.code.orEmpty(),
+        teacher = course?.teacher.orEmpty(),
+        students = student,
+        period = periodLabel,
+        date = date,
+        fileName = fileName
+    )
+}
 
 @Composable
 fun AssistantScreen(
@@ -87,6 +220,7 @@ fun AssistantScreen(
     val scope = rememberCoroutineScope()
 
     var prompt by rememberSaveable { mutableStateOf("") }
+    var panel by rememberSaveable(stateSaver = PanelSaver) { mutableStateOf(WorkspacePanel.NONE) }
 
     LaunchedEffect(Unit) {
         RepositoryProvider.dashboard.refresh()
@@ -100,9 +234,32 @@ fun AssistantScreen(
     val contextTask = pending.firstOrNull()
     val contextLoading = dashboard.loading || dashboard.activitiesLoading
     val courseLabels = dashboard.courses.associate { it.id to it.code }
+    val contextCourse = dashboard.courses.firstOrNull { it.id == contextTask?.courseId }
+    val defaultSpec = remember(contextTask?.id, contextCourse?.id) {
+        buildDefaultSpec(
+            task = contextTask,
+            course = contextCourse,
+            student = RepositoryProvider.displayName(),
+            period = RepositoryProvider.period()
+        )
+    }
+    var spec by rememberSaveable(stateSaver = WorkSpecSaver) {
+        mutableStateOf(defaultSpec)
+    }
+    var specTouched by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(contextTask?.id, contextCourse?.id) {
+        if (!specTouched && contextTask != null) {
+            spec = defaultSpec
+        }
+    }
 
     fun notify(message: String) {
         scope.launch { snackbarHostState.showSnackbar(message) }
+    }
+
+    BackHandler(enabled = panel != WorkspacePanel.NONE) {
+        panel = WorkspacePanel.NONE
     }
 
     Box(
@@ -110,142 +267,237 @@ fun AssistantScreen(
             .fillMaxSize()
             .imePadding()
     ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, top = 18.dp, end = 20.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                item(key = "assistant-title") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "ASISTENTE",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(50)
-                        ) {
-                            Text(
-                                text = "Vista previa",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                }
-
-                item(key = "greeting") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "Planifiquemos esta tarea",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = "Revisa el contexto y elige cómo empezar. El plan se guarda en el espacio.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-
-                item(key = "context") {
-                    ContextCard(
-                        activity = contextTask,
-                        courseLabel = contextTask?.let { courseLabels[it.courseId] },
-                        loading = contextLoading,
-                        onOpenSpaces = onOpenSpaces,
-                        onOpenTask = { contextTask?.let(onOpenTask) }
-                    )
-                }
-
-                item(key = "input") {
-                    OutlinedTextField(
-                        value = prompt,
-                        onValueChange = { prompt = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        placeholder = { Text("Escribe o dicta qué necesitas…") },
-                        minLines = 1,
-                        maxLines = 4,
-                        trailingIcon = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Próximamente: dictado por voz",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Mic,
-                                        contentDescription = "Dictar"
-                                    )
-                                }
-                                IconButton(onClick = {
-                                    if (prompt.isBlank()) {
-                                        notify("Escribe una idea o elige una acción sugerida.")
-                                    } else {
-                                        notify("El asistente se conectará a la IA en la siguiente fase.")
-                                    }
-                                }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Send,
-                                        contentDescription = "Enviar",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, top = 10.dp, end = 20.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            item(key = "assistant-top") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            panel = if (panel == WorkspacePanel.THREADS) {
+                                WorkspacePanel.NONE
+                            } else {
+                                WorkspacePanel.THREADS
                             }
                         }
-                    )
-                }
-
-                item(key = "suggestions") {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        assistantSuggestions.forEach { suggestion ->
-                            AssistChip(
-                                onClick = {
-                                    notify("Próximamente: $suggestion")
-                                },
-                                label = { Text(suggestion) }
+                        Icon(
+                            imageVector = Icons.Outlined.Menu,
+                            contentDescription = "Hilos"
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "ASISTENTE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
+                        Text(
+                            text = spec.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                }
-
-                item(key = "preview") {
-                    PlanPreview()
+                    IconButton(
+                        onClick = {
+                            panel = if (panel == WorkspacePanel.SPEC) {
+                                WorkspacePanel.NONE
+                            } else {
+                                WorkspacePanel.SPEC
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Tune,
+                            contentDescription = "Ficha del trabajo",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
 
-            SnackbarHost(
-                hostState = snackbarHostState,
+            item(key = "greeting") {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Planifiquemos esta tarea",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "Revisa el contexto y elige cómo empezar. El plan se guarda en el espacio.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            item(key = "context") {
+                ContextCard(
+                    activity = contextTask,
+                    courseLabel = contextTask?.let { courseLabels[it.courseId] },
+                    loading = contextLoading,
+                    onOpenSpaces = onOpenSpaces,
+                    onOpenTask = { contextTask?.let(onOpenTask) }
+                )
+            }
+
+            item(key = "input") {
+                OutlinedTextField(
+                    value = prompt,
+                    onValueChange = { prompt = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    placeholder = { Text("Escribe o dicta qué necesitas…") },
+                    minLines = 1,
+                    maxLines = 4,
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = {
+                                Toast.makeText(
+                                    context,
+                                    "Próximamente: dictado por voz",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Mic,
+                                    contentDescription = "Dictar"
+                                )
+                            }
+                            IconButton(onClick = {
+                                if (prompt.isBlank()) {
+                                    notify("Escribe una idea o elige una acción sugerida.")
+                                } else {
+                                    notify("El asistente se conectará a la IA en la siguiente fase.")
+                                }
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Send,
+                                    contentDescription = "Enviar",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+
+            item(key = "suggestions") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    assistantSuggestions.forEach { suggestion ->
+                        AssistChip(
+                            onClick = {
+                                notify("Próximamente: $suggestion")
+                            },
+                            label = { Text(suggestion) }
+                        )
+                    }
+                }
+            }
+
+            item(key = "preview") {
+                PlanPreview()
+            }
+        }
+
+        AnimatedVisibility(
+            visible = panel != WorkspacePanel.NONE,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150))
+        ) {
+            Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(16.dp)
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable { panel = WorkspacePanel.NONE }
             )
         }
+
+        AnimatedVisibility(
+            visible = panel == WorkspacePanel.THREADS,
+            enter = slideInHorizontally(tween(250)) { -it },
+            exit = slideOutHorizontally(tween(200)) { -it },
+            modifier = Modifier.align(Alignment.CenterStart)
+        ) {
+            ThreadsPanel(
+                threads = sampleThreads,
+                currentTitle = spec.title,
+                onClose = { panel = WorkspacePanel.NONE },
+                onNewThread = {
+                    specTouched = true
+                    spec = spec.copy(title = "Nuevo trabajo")
+                    panel = WorkspacePanel.SPEC
+                },
+                onSelect = { thread ->
+                    specTouched = true
+                    spec = spec.copy(title = thread.title, course = thread.course)
+                    panel = WorkspacePanel.NONE
+                    notify("Hilo cargado: ${thread.title}")
+                }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = panel == WorkspacePanel.SPEC,
+            enter = slideInHorizontally(tween(250)) { it },
+            exit = slideOutHorizontally(tween(200)) { it },
+            modifier = Modifier.align(Alignment.CenterEnd)
+        ) {
+            SpecPanel(
+                spec = spec,
+                onSpecChange = {
+                    specTouched = true
+                    spec = it
+                },
+                onClose = { panel = WorkspacePanel.NONE },
+                onApply = {
+                    panel = WorkspacePanel.NONE
+                    notify("Ficha actualizada")
+                },
+                onDevelop = {
+                    panel = WorkspacePanel.NONE
+                    notify(
+                        "Listo para desarrollar: ${spec.format.label} · " +
+                            "${spec.sections.size} secciones"
+                    )
+                }
+            )
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp)
+        )
     }
+}
 
 @Composable
 private fun ContextCard(
@@ -347,6 +599,478 @@ private fun ContextCard(
             }
         }
     }
+}
+
+@Composable
+private fun ThreadsPanel(
+    threads: List<ThreadSummary>,
+    currentTitle: String,
+    onClose: () -> Unit,
+    onNewThread: () -> Unit,
+    onSelect: (ThreadSummary) -> Unit
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val panelWidth = if (screenWidth > 600.dp) 360.dp else screenWidth * 0.84f
+    val filtered = threads.filter {
+        it.title.contains(query, ignoreCase = true) ||
+            it.course.contains(query, ignoreCase = true)
+    }
+    val pinned = filtered.filter { it.pinned }
+    val others = filtered.filterNot { it.pinned }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(panelWidth),
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+        shadowElevation = 18.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Hilos",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Cerrar")
+                }
+            }
+
+            OutlinedButton(
+                onClick = onNewThread,
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.small
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Nuevo hilo")
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                leadingIcon = {
+                    Icon(Icons.Outlined.Search, contentDescription = null)
+                },
+                placeholder = { Text("Buscar hilo") }
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (pinned.isNotEmpty()) {
+                    item(key = "pinned-header") {
+                        ThreadGroupHeader("Fijados")
+                    }
+                    items(pinned, key = { it.id }) { thread ->
+                        ThreadRow(
+                            thread = thread,
+                            selected = thread.title == currentTitle,
+                            onSelect = onSelect
+                        )
+                    }
+                }
+                if (others.isNotEmpty()) {
+                    item(key = "others-header") {
+                        ThreadGroupHeader("Anteriores")
+                    }
+                    items(others, key = { it.id }) { thread ->
+                        ThreadRow(
+                            thread = thread,
+                            selected = thread.title == currentTitle,
+                            onSelect = onSelect
+                        )
+                    }
+                }
+                if (filtered.isEmpty()) {
+                    item(key = "empty") {
+                        Text(
+                            text = "No hay hilos con ese nombre.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThreadGroupHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+    )
+}
+
+@Composable
+private fun ThreadRow(
+    thread: ThreadSummary,
+    selected: Boolean,
+    onSelect: (ThreadSummary) -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onSelect(thread) },
+        shape = MaterialTheme.shapes.medium,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            Color.Transparent
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = thread.title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "${thread.course} · ${thread.date}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = thread.status,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpecPanel(
+    spec: WorkSpec,
+    onSpecChange: (WorkSpec) -> Unit,
+    onClose: () -> Unit,
+    onApply: () -> Unit,
+    onDevelop: () -> Unit
+) {
+    var newSection by rememberSaveable { mutableStateOf("") }
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val panelWidth = if (screenWidth > 600.dp) 420.dp else screenWidth * 0.88f
+
+    Surface(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(panelWidth)
+            .imePadding(),
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
+        shadowElevation = 18.dp
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Ficha del trabajo",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Ajusta los detalles antes de desarrollar",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Cerrar")
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                SpecSectionTitle("Entregable")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WorkFormat.entries.forEach { format ->
+                        FilterChip(
+                            selected = spec.format == format,
+                            onClick = {
+                                if (format.enabled) {
+                                    onSpecChange(spec.copy(format = format))
+                                }
+                            },
+                            enabled = format.enabled,
+                            label = {
+                                Text(
+                                    if (format.enabled) format.label else "${format.label} · pronto"
+                                )
+                            }
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "¿Requiere fuentes?",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Citas y referencias en el documento",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = spec.requiresSources,
+                        onCheckedChange = { onSpecChange(spec.copy(requiresSources = it)) }
+                    )
+                }
+
+                SpecSectionTitle("Base del diseño")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DesignBase.entries.forEach { base ->
+                        FilterChip(
+                            selected = spec.designBase == base,
+                            onClick = { onSpecChange(spec.copy(designBase = base)) },
+                            label = { Text(base.label) }
+                        )
+                    }
+                }
+
+                SpecSectionTitle("Datos de portada")
+                SpecField("Título", spec.title) { onSpecChange(spec.copy(title = it)) }
+                SpecField("Subtítulo", spec.subtitle) { onSpecChange(spec.copy(subtitle = it)) }
+                SpecField("Tipo de trabajo", spec.workType) {
+                    onSpecChange(spec.copy(workType = it))
+                }
+                SpecField("Curso", spec.course) { onSpecChange(spec.copy(course = it)) }
+                SpecField("Docente", spec.teacher) { onSpecChange(spec.copy(teacher = it)) }
+                SpecField("Estudiante(s)", spec.students) {
+                    onSpecChange(spec.copy(students = it))
+                }
+                SpecField("Periodo", spec.period) { onSpecChange(spec.copy(period = it)) }
+                SpecField("Lugar", spec.place) { onSpecChange(spec.copy(place = it)) }
+                SpecField("Fecha", spec.date) { onSpecChange(spec.copy(date = it)) }
+
+                SpecSectionTitle("Estructura")
+                spec.sections.forEachIndexed { index, section ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "${index + 1}.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(22.dp)
+                        )
+                        Text(
+                            text = section,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = {
+                                onSpecChange(
+                                    spec.copy(
+                                        sections = spec.sections.toMutableList().also {
+                                            it.removeAt(index)
+                                        }
+                                    )
+                                )
+                            }
+                        ) {
+                            Icon(
+                                Icons.Outlined.Delete,
+                                contentDescription = "Quitar sección",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = newSection,
+                        onValueChange = { newSection = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.small,
+                        placeholder = { Text("Nueva sección") }
+                    )
+                    IconButton(
+                        onClick = {
+                            val section = newSection.trim()
+                            if (section.isNotEmpty()) {
+                                onSpecChange(spec.copy(sections = spec.sections + section))
+                                newSection = ""
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = "Agregar sección")
+                    }
+                }
+
+                SpecSectionTitle("Detalles")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WorkLength.entries.forEach { length ->
+                        FilterChip(
+                            selected = spec.length == length,
+                            onClick = { onSpecChange(spec.copy(length = length)) },
+                            label = { Text(length.label) }
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WorkTone.entries.forEach { tone ->
+                        FilterChip(
+                            selected = spec.tone == tone,
+                            onClick = { onSpecChange(spec.copy(tone = tone)) },
+                            label = { Text(tone.label) }
+                        )
+                    }
+                }
+                SpecField("Nombre del archivo", spec.fileName) {
+                    onSpecChange(spec.copy(fileName = it))
+                }
+
+                SpecSectionTitle("Fuentes adjuntas")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    spec.sources.forEach { source ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = source,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = "Se enviarán la consigna y la rúbrica de la tarea.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedButton(
+                    onClick = { },
+                    enabled = false,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Icon(
+                        Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Autocompletar con IA")
+                }
+                Text(
+                    text = "Se habilitará al conectar el servidor de IA.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+
+            Row(
+                modifier = Modifier.padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onApply,
+                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text("Aplicar")
+                }
+                Button(
+                    onClick = onDevelop,
+                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.small,
+                    enabled = spec.title.isNotBlank() && spec.sections.isNotEmpty()
+                ) {
+                    Text("Desarrollar")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpecSectionTitle(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 2.dp)
+    )
+}
+
+@Composable
+private fun SpecField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        singleLine = true,
+        shape = MaterialTheme.shapes.small,
+        textStyle = MaterialTheme.typography.bodyMedium
+    )
 }
 
 @Composable
