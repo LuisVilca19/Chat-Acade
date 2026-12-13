@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -96,6 +98,7 @@ fun AssistantScreen(
         .filter { it.dueDate?.isAfter(now) == true }
         .sortedBy { it.dueDate }
     val contextTask = pending.firstOrNull()
+    val contextLoading = dashboard.loading || dashboard.activitiesLoading
     val courseLabels = dashboard.courses.associate { it.id to it.code }
 
     fun notify(message: String) {
@@ -149,13 +152,13 @@ fun AssistantScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "¿Qué vamos a planificar?",
+                            text = "Planifiquemos esta tarea",
                             style = MaterialTheme.typography.headlineLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "Elige una tarea y la convierto en un plan con fechas, requisitos y checklist.",
+                            text = "Revisa el contexto y elige cómo empezar. El plan se guarda en el espacio.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -167,6 +170,7 @@ fun AssistantScreen(
                     ContextCard(
                         activity = contextTask,
                         courseLabel = contextTask?.let { courseLabels[it.courseId] },
+                        loading = contextLoading,
                         onOpenSpaces = onOpenSpaces,
                         onOpenTask = { contextTask?.let(onOpenTask) }
                     )
@@ -177,7 +181,7 @@ fun AssistantScreen(
                         value = prompt,
                         onValueChange = { prompt = it },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = MaterialTheme.shapes.medium,
                         placeholder = { Text("Escribe o dicta qué necesitas…") },
                         minLines = 1,
                         maxLines = 4,
@@ -214,8 +218,11 @@ fun AssistantScreen(
                 }
 
                 item(key = "suggestions") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(assistantSuggestions, key = { it }) { suggestion ->
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        assistantSuggestions.forEach { suggestion ->
                             AssistChip(
                                 onClick = {
                                     notify("Próximamente: $suggestion")
@@ -244,12 +251,13 @@ fun AssistantScreen(
 private fun ContextCard(
     activity: Activity?,
     courseLabel: String?,
+    loading: Boolean,
     onOpenSpaces: () -> Unit,
     onOpenTask: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
@@ -274,16 +282,33 @@ private fun ContextCard(
             }
 
             if (activity == null) {
-                Text(
-                    text = "Selecciona una tarea para dar contexto al asistente.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Button(
-                    onClick = onOpenSpaces,
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("Elegir tarea")
+                if (loading) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Text(
+                            text = "Cargando contexto...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "Selecciona una tarea para dar contexto al asistente.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = onOpenSpaces,
+                        shape = MaterialTheme.shapes.small
+                    ) {
+                        Text("Elegir tarea")
+                    }
                 }
             } else {
                 Text(
@@ -335,7 +360,7 @@ private fun PlanPreview() {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
         ),
@@ -390,10 +415,16 @@ private fun PlanPreview() {
             OutlinedButton(
                 onClick = { },
                 enabled = false,
-                shape = RoundedCornerShape(14.dp)
+                shape = MaterialTheme.shapes.small
             ) {
                 Text("Exportar .md")
             }
+
+            Text(
+                text = "Se habilitará cuando el plan esté generado.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

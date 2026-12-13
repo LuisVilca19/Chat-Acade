@@ -59,7 +59,7 @@ fun AulaDock(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(30.dp),
+            shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
             border = BorderStroke(
                 1.dp,

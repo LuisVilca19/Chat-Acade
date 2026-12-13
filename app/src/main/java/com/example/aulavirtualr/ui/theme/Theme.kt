@@ -8,11 +8,15 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+
+val LocalDarkTheme = staticCompositionLocalOf { false }
 
 private val UnamLightColors = lightColorScheme(
     primary = UnamBlue,
@@ -85,10 +89,12 @@ fun AulaVirtualRTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = if (darkTheme) UnamDarkColors else UnamLightColors,
-        typography = Typography,
-        shapes = UnamShapes,
-        content = content
-    )
+    CompositionLocalProvider(LocalDarkTheme provides darkTheme) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) UnamDarkColors else UnamLightColors,
+            typography = Typography,
+            shapes = UnamShapes,
+            content = content
+        )
+    }
 }

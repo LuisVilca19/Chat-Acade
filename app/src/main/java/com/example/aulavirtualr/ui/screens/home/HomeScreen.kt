@@ -23,7 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Assignment
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -65,7 +65,6 @@ import com.example.aulavirtualr.data.RepositoryProvider
 import com.example.aulavirtualr.data.model.Activity
 import com.example.aulavirtualr.data.model.ActivityStatus
 import com.example.aulavirtualr.data.model.ActivityType
-import com.example.aulavirtualr.data.model.Course
 import com.example.aulavirtualr.ui.components.AulaLoading
 import com.example.aulavirtualr.ui.components.EmptyState
 import com.example.aulavirtualr.ui.components.StatusChip
@@ -81,9 +80,9 @@ private data class PlannerTemplate(
 )
 
 private val plannerTemplates = listOf(
-    PlannerTemplate("Informe", "Técnico o académico", Icons.Outlined.Description),
-    PlannerTemplate("Laboratorio", "Práctica y resultados", Icons.Outlined.Science),
-    PlannerTemplate("Ensayo", "Argumento y fuentes", Icons.Outlined.EditNote),
+    PlannerTemplate("Informe", "Técnico", Icons.Outlined.Description),
+    PlannerTemplate("Laboratorio", "Práctica", Icons.Outlined.Science),
+    PlannerTemplate("Ensayo", "Argumento", Icons.Outlined.EditNote),
     PlannerTemplate("Presentación", "Diapositivas", Icons.Outlined.Slideshow)
 )
 
@@ -131,6 +130,7 @@ fun HomeScreen(
 
     val nextTask = upcoming.firstOrNull()
     val spaces = (upcoming + overdue).distinctBy { it.id }
+    val carouselSpaces = if (nextTask != null) spaces.drop(1) else spaces
     val courseLabels = dashboard.courses.associate { it.id to it.code }
     val firstName = RepositoryProvider.displayName()
         .trim()
@@ -151,8 +151,17 @@ fun HomeScreen(
             )
         }
 
-        item(key = "planner") {
-            PlannerHero(onOpenAssistant = onOpenAssistant)
+        item(key = "hero") {
+            if (nextTask != null) {
+                NextTaskHero(
+                    activity = nextTask,
+                    courseLabel = courseLabels[nextTask.courseId],
+                    onPlan = onOpenAssistant,
+                    onOpenTask = { onTaskClick(nextTask) }
+                )
+            } else {
+                PlannerHero(onOpenAssistant = onOpenAssistant)
+            }
         }
 
         if (dashboard.error != null) {
@@ -173,18 +182,6 @@ fun HomeScreen(
             }
         }
 
-        if (nextTask != null) {
-            item(key = "next-task") {
-                SectionHeader(title = "Próxima entrega")
-                Spacer(Modifier.height(8.dp))
-                NextTaskCard(
-                    activity = nextTask,
-                    courseLabel = courseLabels[nextTask.courseId],
-                    onClick = { onTaskClick(nextTask) }
-                )
-            }
-        }
-
         item(key = "spaces") {
             SectionHeader(
                 title = "Seguir planificando",
@@ -193,7 +190,7 @@ fun HomeScreen(
             )
         }
 
-        if (spaces.isEmpty()) {
+        if (carouselSpaces.isEmpty()) {
             item(key = "spaces-empty") {
                 if (dashboard.activitiesLoading) {
                     Row(
@@ -213,6 +210,8 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                } else if (nextTask != null) {
+                    NewSpaceCard(onClick = onOpenAssistant)
                 } else {
                     EmptyState(
                         icon = Icons.Outlined.Schedule,
@@ -227,12 +226,15 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(end = 4.dp)
                 ) {
-                    items(spaces.take(6), key = { it.id }) { activity ->
+                    items(carouselSpaces.take(6), key = { it.id }) { activity ->
                         SpaceCard(
                             activity = activity,
                             courseLabel = courseLabels[activity.courseId],
                             onClick = { onTaskClick(activity) }
                         )
+                    }
+                    item(key = "new-space") {
+                        NewSpaceCard(onClick = onOpenAssistant)
                     }
                 }
             }
@@ -371,10 +373,86 @@ private fun HomeHeader(
 }
 
 @Composable
+private fun NextTaskHero(
+    activity: Activity,
+    courseLabel: String?,
+    onPlan: () -> Unit,
+    onOpenTask: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenTask),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.Schedule,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "PRÓXIMA ENTREGA",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.weight(1f))
+                CourseCode(courseLabel ?: activity.courseId)
+            }
+
+            Text(
+                text = activity.title,
+                style = MaterialTheme.typography.headlineSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            activity.dueDate?.let { due ->
+                Text(
+                    text = "${due.formatDueDate()} · ${due.relativeDueLabel()}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StatusChip(status = activity.status)
+                PlanChip()
+            }
+
+            Button(
+                onClick = onPlan,
+                shape = MaterialTheme.shapes.small
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("Planificar")
+            }
+        }
+    }
+}
+
+@Composable
 private fun PlannerHero(onOpenAssistant: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
     ) {
@@ -408,7 +486,7 @@ private fun PlannerHero(onOpenAssistant: () -> Unit) {
             )
             Button(
                 onClick = onOpenAssistant,
-                shape = RoundedCornerShape(14.dp)
+                shape = MaterialTheme.shapes.small
             ) {
                 Text("Abrir asistente")
                 Spacer(Modifier.width(6.dp))
@@ -447,57 +525,6 @@ private fun SectionHeader(
 }
 
 @Composable
-private fun NextTaskCard(
-    activity: Activity,
-    courseLabel: String?,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CourseCode(courseLabel ?: activity.courseId)
-                Spacer(Modifier.weight(1f))
-                StatusChip(status = activity.status)
-            }
-            Text(
-                text = activity.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            activity.dueDate?.let { due ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Outlined.Schedule,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "${due.formatDueDate()} · ${due.relativeDueLabel()}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun SpaceCard(
     activity: Activity,
     courseLabel: String?,
@@ -506,41 +533,109 @@ private fun SpaceCard(
     Card(
         modifier = Modifier
             .width(238.dp)
+            .height(158.dp)
             .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CourseCode(courseLabel ?: activity.courseId)
-                Spacer(Modifier.weight(1f))
-                StatusChip(status = activity.status)
-            }
-            Text(
-                text = activity.title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = "Sin plan · toca para empezar",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary
-            )
-            activity.dueDate?.let { due ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CourseCode(courseLabel ?: activity.courseId)
+                    Spacer(Modifier.weight(1f))
+                    StatusChip(status = activity.status)
+                }
                 Text(
-                    text = due.relativeDueLabel(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = activity.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (activity.status == ActivityStatus.COMPLETO) {
+                        "Completado"
+                    } else {
+                        "Sin plan · toca para empezar"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (activity.status == ActivityStatus.COMPLETO) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.secondary
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = activity.dueDate?.relativeDueLabel() ?: "Sin fecha",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewSpaceCard(onClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .width(238.dp)
+            .height(158.dp)
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Add,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Nuevo espacio",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Desde una consigna",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -553,16 +648,19 @@ private fun TemplateCard(
     Card(
         modifier = Modifier
             .width(142.dp)
+            .height(128.dp)
             .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
             Box(
                 modifier = Modifier
@@ -578,18 +676,22 @@ private fun TemplateCard(
                     modifier = Modifier.size(21.dp)
                 )
             }
-            Text(
-                text = template.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = template.subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = template.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = template.subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -602,15 +704,19 @@ private fun QuickAction(
     onClick: () -> Unit
 ) {
     Surface(
-        modifier = modifier.clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.medium,
+        modifier = modifier
+            .height(78.dp)
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 14.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = icon,
@@ -618,10 +724,12 @@ private fun QuickAction(
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(22.dp)
             )
+            Spacer(Modifier.height(5.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
             )
         }
     }
@@ -639,6 +747,22 @@ private fun CourseCode(label: String) {
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+        )
+    }
+}
+
+@Composable
+private fun PlanChip() {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = RoundedCornerShape(50)
+    ) {
+        Text(
+            text = "Sin plan",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
     }
 }
