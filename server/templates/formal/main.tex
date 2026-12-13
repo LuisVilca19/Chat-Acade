@@ -1,0 +1,154 @@
+\documentclass[12pt,a4paper]{article}
+
+% -----------------------------------------------------------------------------
+% Datos editables de la portada.
+% -----------------------------------------------------------------------------
+\newcommand{\institucion}{[Nombre de la institucion]}
+\newcommand{\facultad}{[Facultad o escuela profesional]}
+\newcommand{\titulo}{[Titulo del trabajo]}
+\newcommand{\subtitulo}{[Subtitulo o descripcion breve]}
+\newcommand{\tipoTrabajo}{[Tipo de trabajo academico]}
+\newcommand{\curso}{[Nombre del curso]}
+\newcommand{\docente}{[Nombre del docente]}
+\newcommand{\autor}{[Nombre del estudiante]}
+\newcommand{\semestre}{[Semestre o periodo academico]}
+\newcommand{\lugar}{[Ciudad, region -- pais]}
+\newcommand{\fecha}{[Fecha de entrega]}
+
+% Codificacion, idioma y tipografia.
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage{lmodern}
+
+% Formato general.
+\usepackage[a4paper,margin=2.8cm,headheight=25pt]{geometry}
+\usepackage{setspace}
+\usepackage{parskip}
+\usepackage{microtype}
+
+% Elementos visuales y referencias.
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+
+\definecolor{azulprincipal}{HTML}{145A75}
+\definecolor{azuloscuro}{HTML}{123B4A}
+\definecolor{gristexto}{HTML}{444444}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=azulprincipal,
+    urlcolor=azulprincipal,
+    pdftitle={\titulo},
+    pdfauthor={\autor}
+}
+
+\setstretch{1.15}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.65em}
+\setlist[itemize]{leftmargin=1.6em,itemsep=0.25em,topsep=0.25em}
+\setlist[enumerate]{leftmargin=1.8em,itemsep=0.25em,topsep=0.25em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small \titulo}
+\rhead{\small \curso}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{azulprincipal}\leaders\hrule height \headrulewidth\hfill}}
+
+% Seccion numerada visualmente y registrada en el indice.
+\newcommand{\seccion}[1]{
+    \clearpage
+    \refstepcounter{section}
+    \section*{\color{azuloscuro}#1}
+    \addcontentsline{toc}{section}{#1}
+}
+
+% Figura reutilizable con espacio identificado si aun no existe el archivo.
+% El limite de ancho y alto conserva la proporcion de la imagen.
+\newcommand{\figura}[3]{
+    \begin{figure}[H]
+        \centering
+        \IfFileExists{#1}{
+            \includegraphics[width=0.88\textwidth,height=0.48\textheight,keepaspectratio]{#1}
+        }{
+            \fbox{\parbox[c][4cm][c]{0.82\textwidth}{\centering Espacio para #2\\[0.3em]\texttt{#1}}}
+        }
+        \caption{#2}
+        \label{#3}
+    \end{figure}
+}
+
+\begin{document}
+
+\pagenumbering{gobble}
+
+% -----------------------------------------------------------------------------
+% Portada. Se prioriza UnamLogo.jpg y tambien se aceptan nombres genericos.
+% La plantilla funciona tambien sin ninguno de estos archivos.
+% -----------------------------------------------------------------------------
+\begin{titlepage}
+    \centering
+    \vspace*{0.2cm}
+
+    \IfFileExists{imagenes/UnamLogo.jpg}{
+        \includegraphics[width=8.2cm]{imagenes/UnamLogo.jpg}\par
+        \vspace{0.05cm}
+    }{
+        \IfFileExists{imagenes/logo-institucional.png}{
+            \includegraphics[width=8.2cm]{imagenes/logo-institucional.png}\par
+            \vspace{0.05cm}
+        }{
+            \IfFileExists{imagenes/logo-institucional.jpg}{
+                \includegraphics[width=8.2cm]{imagenes/logo-institucional.jpg}\par
+                \vspace{0.05cm}
+            }{}
+        }
+    }
+
+    {\large\bfseries \institucion}\par
+    \vspace{0.25cm}
+    {\normalsize \facultad}\par
+    \vspace{0.35cm}
+
+    {\color{azulprincipal}\rule{\textwidth}{1.2pt}}\par
+    \vspace{0.25cm}
+    {\Huge\bfseries \color{azulprincipal}\titulo\par}
+    \vspace{0.1cm}
+    {\Large\itshape \subtitulo\par}
+    \vspace{0.25cm}
+    {\color{azulprincipal}\rule{\textwidth}{1.2pt}}\par
+
+    \vfill
+    {\large \tipoTrabajo\par}
+    \vspace{0.8cm}
+    \begin{tabular}{rl}
+        \textbf{Curso:} & \curso \\
+        \textbf{Docente:} & \docente \\
+        \textbf{Estudiante:} & \autor \\
+        \textbf{Semestre:} & \semestre
+    \end{tabular}
+
+    \vfill
+    {\large \lugar\par}
+    {\large \fecha\par}
+\end{titlepage}
+
+\pagenumbering{arabic}
+\tableofcontents
+\newpage
+
+% -----------------------------------------------------------------------------
+% Contenido del trabajo.
+% No se impone una estructura fija. Agregue aqui sus secciones o carguelas
+% desde archivos independientes usando, por ejemplo:
+% \input{secciones/nombre-de-la-seccion}
+% -----------------------------------------------------------------------------
+
+\end{document}

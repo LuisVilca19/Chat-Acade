@@ -1,0 +1,227 @@
+\documentclass[12pt,a4paper]{article}
+
+% -----------------------------------------------------------------------------
+% Datos de portada: complete estos campos para cada nuevo trabajo.
+% -----------------------------------------------------------------------------
+\newcommand{\institucion}{Universidad Nacional de Moquegua}
+\newcommand{\facultad}{Facultad de Ingeniería\quad -- \quad Escuela Profesional de Ingeniería de Sistemas e Informática}
+\newcommand{\titulo}{Título del trabajo}
+\newcommand{\subtitulo}{Descripción breve del documento}
+\newcommand{\tipoTrabajo}{Informe académico}
+\newcommand{\curso}{Nombre del curso}
+\newcommand{\docente}{Nombre del docente}
+\newcommand{\autor}{Nombre del estudiante}
+\newcommand{\periodo}{2026-2}
+\newcommand{\lugar}{Moquegua, Perú}
+\newcommand{\fecha}{\today}
+
+% Idioma, tipografía y página.
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.65cm,headheight=24pt,includeheadfoot]{geometry}
+\usepackage{setspace}
+\usepackage{parskip}
+\usepackage{microtype}
+
+% Tablas, listas, imágenes y recursos gráficos.
+\usepackage{graphicx}
+\usepackage[table]{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
+\usepackage[most]{tcolorbox}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{xurl}
+
+% Paleta: azul institucional, verde de acento y ámbar para advertencias.
+\definecolor{azulprofundo}{HTML}{17324D}
+\definecolor{azulprincipal}{HTML}{2E6F91}
+\definecolor{azulpalido}{HTML}{EAF2F7}
+\definecolor{verdeacento}{HTML}{39765F}
+\definecolor{verdeclaro}{HTML}{EDF5F0}
+\definecolor{ambaracento}{HTML}{9C620D}
+\definecolor{ambarclaro}{HTML}{FFF6E5}
+\definecolor{gristinta}{HTML}{293541}
+\definecolor{gristexto}{HTML}{56616B}
+\definecolor{grisclaro}{HTML}{F3F5F7}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=azulprincipal,
+    urlcolor=azulprincipal,
+    citecolor=verdeacento,
+    pdftitle={\titulo},
+    pdfauthor={\autor}
+}
+
+\setstretch{1.12}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\setlength{\emergencystretch}{2em}
+\setlist[itemize]{leftmargin=1.45em,itemsep=0.2em,topsep=0.25em}
+\setlist[enumerate]{leftmargin=1.65em,itemsep=0.2em,topsep=0.25em}
+\renewcommand{\arraystretch}{1.2}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{M}[1]{>{\raggedright\arraybackslash}m{#1}}
+
+% Jerarquía visual de títulos.
+\titleformat{\section}
+  {\large\bfseries\color{azulprofundo}}
+  {\thesection.}{0.5em}{}
+\titleformat{\subsection}
+  {\normalsize\bfseries\color{verdeacento}}
+  {\thesubsection}{0.5em}{}
+\titleformat{\subsubsection}
+  {\small\bfseries\color{azulprofundo}}
+  {\thesubsubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{0pt}{0.4em}
+\titlespacing*{\subsection}{0pt}{0.6em}{0.15em}
+\titlespacing*{\subsubsection}{0pt}{0.45em}{0.12em}
+
+% Encabezado y pie discretos para las páginas de contenido.
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\textcolor{gristexto}{\titulo}}
+\fancyhead[R]{\footnotesize\textcolor{azulprincipal}{\curso}}
+\cfoot{\small\textcolor{gristexto}{\thepage}}
+\renewcommand{\headrulewidth}{0.45pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{azulprincipal}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\footrulewidth}{0pt}
+
+% Cajas semánticas reutilizables para notas, avances y pendientes.
+\newtcolorbox{cajainformativa}[1][Nota]{
+    enhanced,breakable,
+    colback=azulpalido,colframe=azulprincipal,colbacktitle=azulprincipal,
+    coltitle=white,fonttitle=\bfseries,
+    title={#1},boxrule=0.65pt,arc=1.2mm,
+    left=2.5mm,right=2.5mm,top=1.5mm,bottom=1.5mm,
+    before skip=5pt,after skip=5pt
+}
+\newtcolorbox{cajaconcluida}[1][Implementado]{
+    enhanced,breakable,
+    colback=verdeclaro,colframe=verdeacento,colbacktitle=verdeacento,
+    coltitle=white,fonttitle=\bfseries,
+    title={#1},boxrule=0.65pt,arc=1.2mm,
+    left=2.5mm,right=2.5mm,top=1.5mm,bottom=1.5mm,
+    before skip=5pt,after skip=5pt
+}
+\newtcolorbox{cajapendiente}[1][Por completar]{
+    enhanced,breakable,
+    colback=ambarclaro,colframe=ambaracento,colbacktitle=ambaracento,
+    coltitle=white,fonttitle=\bfseries,
+    title={#1},boxrule=0.75pt,arc=1.2mm,
+    left=2.5mm,right=2.5mm,top=1.5mm,bottom=1.5mm,
+    before skip=5pt,after skip=5pt
+}
+\newcommand{\estado}[2]{%
+  \begingroup\setlength{\fboxsep}{2.4pt}%
+  \colorbox{#1!12}{\textcolor{#1}{\textbf{\footnotesize #2}}}%
+  \endgroup
+}
+
+% Sección numerada con salto de página (las subsecciones conservan su numeración).
+\newcommand{\seccion}[1]{\clearpage\section{#1}}
+
+% Figura con leyenda y etiqueta. Si falta el archivo, deja un marcador visible.
+\newcommand{\figura}[3]{%
+  \begin{figure}[H]
+    \centering
+    \IfFileExists{#1}{%
+      \includegraphics[width=0.94\linewidth,height=0.45\textheight,keepaspectratio]{#1}%
+    }{%
+      \fcolorbox{azulprincipal}{azulpalido}{%
+        \parbox[c][3.6cm][c]{0.82\linewidth}{\centering
+          Espacio reservado para: #2\\[0.35em]
+          \small\texttt{\detokenize{#1}}}%
+      }%
+    }%
+    \caption{#2}
+    \label{#3}
+  \end{figure}%
+}
+
+% Logo opcional de portada: se busca primero el archivo incluido en el template.
+\newcommand{\logoInstitucional}{%
+  \IfFileExists{imagenes/UnamLogo2.png}{%
+    \includegraphics[width=12cm,height=6.75cm,keepaspectratio]{imagenes/UnamLogo2.png}%
+  }{%
+    \IfFileExists{imagenes/UnamLogo.jpg}{%
+      \includegraphics[width=2.3cm]{imagenes/UnamLogo.jpg}%
+    }{%
+      \IfFileExists{imagenes/logo-institucional.png}{%
+        \includegraphics[width=2.3cm]{imagenes/logo-institucional.png}%
+      }{%
+        \IfFileExists{imagenes/logo-institucional.jpg}{%
+          \includegraphics[width=2.3cm]{imagenes/logo-institucional.jpg}%
+        }{}%
+      }%
+    }%
+  }%
+}
+
+\begin{document}
+\pagenumbering{gobble}
+
+% Portada. Se prioriza UnamLogo2.png; los logos anteriores quedan como alternativa.
+\begin{titlepage}
+  \thispagestyle{empty}
+  \centering
+  \vspace*{0.1cm}
+  \logoInstitucional\par
+  \vspace{0.2cm}
+  {\large\bfseries\institucion\par}
+  \vspace{0.12cm}
+  {\small\facultad\par}
+  \vspace{0.4cm}
+  {\color{azulprincipal}\rule{0.88\textwidth}{1.1pt}\par}
+  \vspace{0.85cm}
+  {\large\textcolor{verdeacento}{\textsc{\tipoTrabajo}}\par}
+  \vspace{0.3cm}
+  {\Huge\bfseries\color{azulprofundo}\titulo\par}
+  \vspace{0.2cm}
+  {\Large\itshape\color{verdeacento}\subtitulo\par}
+  \vspace{0.3cm}
+  {\color{azulprincipal}\rule{0.58\textwidth}{0.7pt}\par}
+  \vfill
+  \begin{tcolorbox}[
+    width=0.82\textwidth,
+    colback=grisclaro,colframe=grisclaro,
+    boxrule=0pt,arc=1.2mm,left=5mm,right=5mm,top=3mm,bottom=3mm
+  ]
+    \renewcommand{\arraystretch}{1.45}
+    \begin{tabular}{@{}rl@{}}
+      \textbf{Curso:} & \curso \\
+      \textbf{Docente:} & \docente \\
+      \textbf{Estudiante:} & \autor \\
+      \textbf{Periodo:} & \periodo
+    \end{tabular}
+  \end{tcolorbox}
+  \vfill
+  {\large\lugar\par}
+  {\large\fecha\par}
+\end{titlepage}
+
+\clearpage
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+% -----------------------------------------------------------------------------
+% Contenido del trabajo. Cree archivos .tex dentro de secciones/ y cárguelos
+% con \input. La plantilla no impone títulos ni una cantidad fija de secciones.
+% Ejemplo:
+% \input{secciones/01-introduccion}
+% \input{secciones/02-desarrollo}
+% -----------------------------------------------------------------------------
+
+\end{document}

@@ -19,6 +19,19 @@ captures/
 *.keystore
 keystore.properties
 
+# Servidor de informes
+server/node_modules/
+server/work/
+server/outbox/
+server/.env
+server/templates/**/*.aux
+server/templates/**/*.log
+server/templates/**/*.out
+server/templates/**/*.toc
+server/templates/**/*.fls
+server/templates/**/*.fdb_latexmk
+server/templates/**/*.synctex.gz
+
 # Sistema operativo
 .DS_Store
 Thumbs.db
