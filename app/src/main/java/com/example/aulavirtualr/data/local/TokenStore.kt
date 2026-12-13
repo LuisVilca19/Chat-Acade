@@ -95,6 +95,12 @@ class TokenStore(context: Context) {
         prefs.edit().putBoolean(KEY_ENTRY_SOUND, enabled).apply()
     }
 
+    fun themeMode(): String = prefs.getString(KEY_THEME_MODE, "system") ?: "system"
+
+    fun setThemeMode(mode: String) {
+        prefs.edit().putString(KEY_THEME_MODE, mode).apply()
+    }
+
     fun savedAccounts(): List<SavedAccount> {
         val raw = prefs.getString(KEY_SAVED_ACCOUNTS, null) ?: return emptyList()
         return runCatching {
@@ -167,7 +173,8 @@ class TokenStore(context: Context) {
         val keep = setOf(
             KEY_SAVED_ACCOUNTS,
             KEY_DISMISSED_REMEMBER,
-            KEY_ENTRY_SOUND
+            KEY_ENTRY_SOUND,
+            KEY_THEME_MODE
         )
         val editor = prefs.edit()
         prefs.all.keys
@@ -228,6 +235,7 @@ class TokenStore(context: Context) {
         const val KEY_PERS_ID = "pers_id"
         const val KEY_PERIOD = "period"
         const val KEY_ENTRY_SOUND = "entry_sound_enabled"
+        const val KEY_THEME_MODE = "theme_mode"
         const val KEY_SAVED_ACCOUNTS = "saved_accounts"
         const val KEY_DISMISSED_REMEMBER = "dismissed_remember_accounts"
         const val KEY_ACTIVITY_STATUS_PREFIX = "activity_status_"

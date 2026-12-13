@@ -69,6 +69,13 @@ object RepositoryProvider {
         if (::tokenStore.isInitialized) tokenStore.setEntrySoundEnabled(enabled)
     }
 
+    fun themeMode(): String =
+        if (::tokenStore.isInitialized) tokenStore.themeMode() else "system"
+
+    fun setThemeMode(mode: String) {
+        if (::tokenStore.isInitialized) tokenStore.setThemeMode(mode)
+    }
+
     fun savedAccounts(): List<SavedAccount> =
         if (::tokenStore.isInitialized) tokenStore.savedAccounts() else emptyList()
 

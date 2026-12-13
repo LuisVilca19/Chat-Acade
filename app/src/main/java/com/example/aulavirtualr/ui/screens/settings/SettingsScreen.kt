@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -48,10 +50,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.aulavirtualr.R
+import com.example.aulavirtualr.ui.theme.UnamBlue
 import com.example.aulavirtualr.data.RepositoryProvider
 
 @Composable
 fun SettingsScreen(
+    themeMode: String,
+    onThemeModeChange: (String) -> Unit,
     onLogout: () -> Unit,
     onOpenResources: () -> Unit
 ) {
@@ -91,7 +96,7 @@ fun SettingsScreen(
                     modifier = Modifier
                         .size(56.dp)
                         .background(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            color = UnamBlue,
                             shape = CircleShape
                         ),
                     contentAlignment = Alignment.Center
@@ -180,6 +185,28 @@ fun SettingsScreen(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        Text(
+            text = "Tema de la app",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                "system" to "Sistema",
+                "light" to "Claro",
+                "dark" to "Oscuro"
+            ).forEach { (mode, label) ->
+                FilterChip(
+                    selected = themeMode == mode,
+                    onClick = { onThemeModeChange(mode) },
+                    label = { Text(label) }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
 
         SettingsToggle(
             icon = Icons.Outlined.MusicNote,

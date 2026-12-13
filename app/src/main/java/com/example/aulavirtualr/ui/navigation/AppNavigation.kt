@@ -63,7 +63,10 @@ private val bottomItems = listOf(
 )
 
 @Composable
-fun AppNavigation() {
+fun AppNavigation(
+    themeMode: String,
+    onThemeModeChange: (String) -> Unit
+) {
     val navController = rememberNavController()
     var currentRoute by remember {
         mutableStateOf(navController.currentDestination?.route)
@@ -237,6 +240,8 @@ fun AppNavigation() {
 
             composable(ROUTE_SETTINGS) {
                 SettingsScreen(
+                    themeMode = themeMode,
+                    onThemeModeChange = onThemeModeChange,
                     onLogout = {
                         RepositoryProvider.logout()
                         navController.navigate(ROUTE_LOGIN) {
