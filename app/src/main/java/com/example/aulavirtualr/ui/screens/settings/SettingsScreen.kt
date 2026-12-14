@@ -27,10 +27,16 @@ import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -41,6 +47,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,10 +56,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.aulavirtualr.R
 import com.example.aulavirtualr.ui.theme.UnamBlue
 import com.example.aulavirtualr.data.RepositoryProvider
+import com.example.aulavirtualr.data.remote.ai.AiApi
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -66,6 +78,17 @@ fun SettingsScreen(
     var savedAccounts by remember {
         mutableStateOf(RepositoryProvider.savedAccounts())
     }
+    var serverUrl by rememberSaveable {
+        mutableStateOf(RepositoryProvider.serverUrl())
+    }
+    var serverToken by rememberSaveable {
+        mutableStateOf(RepositoryProvider.serverToken())
+    }
+    var showServerToken by rememberSaveable { mutableStateOf(false) }
+    var serverStatus by remember { mutableStateOf<String?>(null) }
+    var testingServer by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val aiApi = remember { AiApi() }
 
     Column(
         modifier = Modifier
@@ -218,6 +241,113 @@ fun SettingsScreen(
                 entrySoundEnabled = enabled
                 RepositoryProvider.setEntrySoundEnabled(enabled)
             }
+        )
+
+        Text(
+            text = "Servidor de informes",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        OutlinedTextField(
+            value = serverUrl,
+            onValueChange = { serverUrl = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("URL del servidor") },
+            placeholder = { Text("https://64.23.229.136.nip.io") },
+            singleLine = true,
+            shape = MaterialTheme.shapes.small
+        )
+
+        OutlinedTextField(
+            value = serverToken,
+            onValueChange = { serverToken = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Token de la app") },
+            singleLine = true,
+            shape = MaterialTheme.shapes.small,
+            visualTransformation = if (showServerToken) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            trailingIcon = {
+                IconButton(onClick = { showServerToken = !showServerToken }) {
+                    Icon(
+                        imageVector = if (showServerToken) {
+                            Icons.Outlined.VisibilityOff
+                        } else {
+                            Icons.Outlined.Visibility
+                        },
+                        contentDescription = if (showServerToken) {
+                            "Ocultar token"
+                        } else {
+                            "Mostrar token"
+                        }
+                    )
+                }
+            }
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    RepositoryProvider.setServerUrl(serverUrl)
+                    RepositoryProvider.setServerToken(serverToken)
+                    serverStatus = "Guardado"
+                },
+                modifier = Modifier.weight(1f),
+                shape = MaterialTheme.shapes.small
+            ) {
+                Text("Guardar")
+            }
+            OutlinedButton(
+                onClick = {
+                    val url = serverUrl.trim()
+                    if (url.isBlank()) {
+                        serverStatus = "Falta la URL"
+                        return@OutlinedButton
+                    }
+                    testingServer = true
+                    serverStatus = null
+                    scope.launch {
+                        val ok = runCatching { aiApi.health(url) }.getOrDefault(false)
+                        serverStatus = if (ok) "Conexión OK" else "No se pudo conectar"
+                        testingServer = false
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                shape = MaterialTheme.shapes.small,
+                enabled = !testingServer
+            ) {
+                if (testingServer) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text("Probar")
+                }
+            }
+        }
+
+        serverStatus?.let { status ->
+            Text(
+                text = status,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (status == "Conexión OK" || status == "Guardado") {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    MaterialTheme.colorScheme.error
+                }
+            )
+        }
+
+        Text(
+            text = "La IA se ejecuta en el servidor. Este token es el de la app, no la key del modelo.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         SettingsRow(

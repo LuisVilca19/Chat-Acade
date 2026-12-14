@@ -76,6 +76,20 @@ object RepositoryProvider {
         if (::tokenStore.isInitialized) tokenStore.setThemeMode(mode)
     }
 
+    fun serverUrl(): String =
+        if (::tokenStore.isInitialized) tokenStore.serverUrl() else ""
+
+    fun setServerUrl(url: String) {
+        if (::tokenStore.isInitialized) tokenStore.setServerUrl(url)
+    }
+
+    fun serverToken(): String =
+        if (::tokenStore.isInitialized) tokenStore.serverToken() else ""
+
+    fun setServerToken(token: String) {
+        if (::tokenStore.isInitialized) tokenStore.setServerToken(token)
+    }
+
     fun savedAccounts(): List<SavedAccount> =
         if (::tokenStore.isInitialized) tokenStore.savedAccounts() else emptyList()
 

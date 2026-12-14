@@ -1,6 +1,28 @@
 package com.example.aulavirtualr.ui.screens.assistant
 
 import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import com.example.aulavirtualr.data.model.ActivityDetail
+import com.example.aulavirtualr.data.model.RepositoryFile
+import com.example.aulavirtualr.data.remote.ai.AiApi
+import com.example.aulavirtualr.data.remote.ai.DraftResult
+import com.example.aulavirtualr.data.remote.ai.OutlineResult
+import com.example.aulavirtualr.ui.screens.activity.PdfPreviewDialog
+import com.example.aulavirtualr.ui.util.formatDueDate
+import com.example.aulavirtualr.ui.util.htmlToPlainText
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import java.io.File
+import java.util.UUID
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -112,7 +134,7 @@ private enum class WorkspacePanel { NONE, THREADS, SPEC }
 @Serializable
 private enum class WorkFormat(val label: String, val enabled: Boolean = true) {
     PDF("PDF"),
-    DOCX("DOCX"),
+    DOCX("DOCX", enabled = false),
     PPTX("PPTX", enabled = false)
 }
 
@@ -191,6 +213,18 @@ private val WorkSpecSaver = Saver<WorkSpec, String>(
     restore = { specJson.decodeFromString(WorkSpec.serializer(), it) }
 )
 
+@Serializable
+private data class ChatMessage(
+    val id: String,
+    val role: String,
+    val text: String
+)
+
+private val ChatMessagesSaver = Saver<List<ChatMessage>, String>(
+    save = { specJson.encodeToString(it) },
+    restore = { specJson.decodeFromString(it) }
+)
+
 private fun buildDefaultSpec(
     task: Activity?,
     course: Course?,
@@ -259,8 +293,330 @@ fun AssistantScreen(
         }
     }
 
+    var messages by rememberSaveable(stateSaver = ChatMessagesSaver) {
+        mutableStateOf(emptyList<ChatMessage>())
+    }
+    var aiWorking by remember { mutableStateOf(false) }
+    var aiStage by remember { mutableStateOf("") }
+    var generatedPdf by remember { mutableStateOf<File?>(null) }
+    var showPdfPreview by remember { mutableStateOf(false) }
+    var confirmAttach by remember { mutableStateOf(false) }
+    var confirmComplete by remember { mutableStateOf(false) }
+    val aiApi = remember { AiApi() }
+    val serverReady = RepositoryProvider.serverUrl().isNotBlank() &&
+        RepositoryProvider.serverToken().isNotBlank()
+
     fun notify(message: String) {
         scope.launch { snackbarHostState.showSnackbar(message) }
+    }
+
+    fun addMessage(role: String, text: String) {
+        messages = messages + ChatMessage(
+            id = UUID.randomUUID().toString(),
+            role = role,
+            text = text
+        )
+    }
+
+    fun sessionId(): String =
+        "trazo-task-${contextTask?.id ?: spec.title.hashCode()}"
+
+    fun taskJson(detail: ActivityDetail?): JsonObject = buildJsonObject {
+        put("course", contextTask?.let { courseLabels[it.courseId] } ?: spec.course)
+        put("title", contextTask?.title ?: spec.title)
+        put("dueDate", contextTask?.dueDate?.formatDueDate().orEmpty())
+        put("description", detail?.descriptionHtml?.htmlToPlainText().orEmpty())
+        put("rubric", "")
+        putJsonArray("sources") {
+            detail?.resources?.forEach { add(JsonPrimitive(it.name)) }
+        }
+    }
+
+    fun outlineBody(detail: ActivityDetail?, notes: String): JsonObject =
+        buildJsonObject {
+            put("sessionId", sessionId())
+            put("task", taskJson(detail))
+            put("notes", notes)
+            put("template", spec.designBase.name.lowercase())
+        }
+
+    fun draftBody(detail: ActivityDetail?): JsonObject = buildJsonObject {
+        put("sessionId", sessionId())
+        put("task", taskJson(detail))
+        putJsonObject("spec") {
+            put("title", spec.title)
+            put("subtitle", spec.subtitle)
+            put("workType", spec.workType)
+            put("course", spec.course)
+            put("teacher", spec.teacher)
+            put("students", spec.students)
+            put("period", spec.period)
+            put("place", spec.place)
+            put("date", spec.date)
+            putJsonArray("sections") {
+                spec.sections.forEach { add(JsonPrimitive(it)) }
+            }
+            put("requiresSources", spec.requiresSources)
+            put("length", spec.length.name.lowercase())
+            put("tone", spec.tone.name.lowercase())
+            put("template", spec.designBase.name.lowercase())
+        }
+        putJsonArray("sources") { }
+        put("notes", "")
+    }
+
+    fun compileBody(draft: DraftResult): JsonObject = buildJsonObject {
+        put("template", spec.designBase.name.lowercase())
+        put("title", spec.title)
+        put("subtitle", spec.subtitle)
+        put("workType", spec.workType)
+        put("course", spec.course)
+        put("teacher", spec.teacher)
+        put("students", spec.students)
+        put("period", spec.period)
+        put("place", spec.place)
+        put("date", spec.date)
+        putJsonArray("sections") {
+            draft.sections.forEach { section ->
+                add(
+                    buildJsonObject {
+                        put("title", section.title)
+                        put("content", section.content)
+                    }
+                )
+            }
+        }
+    }
+
+    fun applyOutline(result: OutlineResult) {
+        specTouched = true
+        val title = result.title.ifBlank { spec.title }
+        spec = spec.copy(
+            title = title,
+            subtitle = result.subtitle,
+            workType = result.workType.ifBlank { spec.workType },
+            designBase = DesignBase.entries.firstOrNull {
+                it.name.equals(result.designBase, ignoreCase = true)
+            } ?: spec.designBase,
+            requiresSources = result.requiresSources,
+            length = WorkLength.entries.firstOrNull {
+                it.name.equals(result.length, ignoreCase = true)
+            } ?: spec.length,
+            tone = WorkTone.entries.firstOrNull {
+                it.name.equals(result.tone, ignoreCase = true)
+            } ?: spec.tone,
+            sections = result.sections.ifEmpty { spec.sections },
+            fileName = "Informe_" + title
+                .replace(Regex("[^A-Za-z0-9]+"), "_")
+                .trim('_')
+        )
+    }
+
+    fun sendMessage(text: String) {
+        val task = contextTask
+        if (task == null) {
+            notify("Selecciona una tarea primero.")
+            return
+        }
+        if (!serverReady) {
+            notify("Configura el servidor en Ajustes.")
+            return
+        }
+        if (text.isBlank()) {
+            notify("Escribe una idea o elige una acción sugerida.")
+            return
+        }
+
+        addMessage("user", text)
+        prompt = ""
+        aiWorking = true
+        aiStage = "Analizando la consigna..."
+
+        scope.launch {
+            try {
+                val detail = withContext(Dispatchers.IO) {
+                    runCatching {
+                        RepositoryProvider.repository.getActivityDetail(task.courseId, task.id)
+                    }.getOrNull()
+                }
+                val result = aiApi.outline(
+                    RepositoryProvider.serverUrl(),
+                    RepositoryProvider.serverToken(),
+                    outlineBody(detail, text)
+                )
+                applyOutline(result)
+                addMessage(
+                    "assistant",
+                    result.summary.ifBlank { "Estructura generada. Revisa la ficha." }
+                )
+                notify("Estructura generada")
+            } catch (error: Exception) {
+                addMessage("assistant", "No pude generar la estructura: ${error.message}")
+            } finally {
+                aiWorking = false
+                aiStage = ""
+            }
+        }
+    }
+
+    fun autocomplete() {
+        sendMessage("Autocompleta la ficha con una estructura coherente para esta tarea.")
+    }
+
+    fun develop() {
+        val task = contextTask
+        if (task == null) {
+            notify("Selecciona una tarea primero.")
+            return
+        }
+        if (!serverReady) {
+            notify("Configura el servidor en Ajustes.")
+            return
+        }
+        if (spec.sections.isEmpty()) {
+            notify("Agrega al menos una sección.")
+            return
+        }
+
+        panel = WorkspacePanel.NONE
+        addMessage("user", "Desarrolla el informe con la ficha actual.")
+        aiWorking = true
+        aiStage = "Redactando secciones..."
+
+        scope.launch {
+            try {
+                val detail = withContext(Dispatchers.IO) {
+                    runCatching {
+                        RepositoryProvider.repository.getActivityDetail(task.courseId, task.id)
+                    }.getOrNull()
+                }
+                val baseUrl = RepositoryProvider.serverUrl()
+                val token = RepositoryProvider.serverToken()
+                val draft = aiApi.draft(baseUrl, token, draftBody(detail))
+                if (draft.sections.isEmpty()) {
+                    throw IllegalStateException("La IA no devolvió secciones.")
+                }
+                addMessage("assistant", "Borrador generado: ${draft.sections.size} secciones.")
+
+                aiStage = "Compilando el PDF..."
+                val compiled = aiApi.compile(baseUrl, token, compileBody(draft))
+                val rawName = spec.fileName.ifBlank { "Informe" }
+                val fileName = if (rawName.endsWith(".pdf", ignoreCase = true)) {
+                    rawName
+                } else {
+                    "$rawName.pdf"
+                }
+                val destination = File(
+                    context.cacheDir,
+                    "trazo/" + fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                )
+                val file = aiApi.download(baseUrl, token, compiled.pdfUrl, destination)
+                generatedPdf = file
+                addMessage(
+                    "assistant",
+                    "PDF listo: ${file.name} (${compiled.pdfBytes / 1024} KB)."
+                )
+                notify("PDF generado")
+            } catch (error: Exception) {
+                addMessage("assistant", "No pude desarrollar el informe: ${error.message}")
+            } finally {
+                aiWorking = false
+                aiStage = ""
+            }
+        }
+    }
+
+    fun attachPdf(file: File) {
+        val task = contextTask ?: return
+        aiWorking = true
+        aiStage = "Subiendo el PDF a SIGEUN..."
+
+        scope.launch {
+            try {
+                val repository = RepositoryProvider.repository
+                val before = withContext(Dispatchers.IO) {
+                    repository.getRepositoryFiles(force = true).map { it.id }.toSet()
+                }
+                withContext(Dispatchers.IO) {
+                    repository.uploadRepositoryFile(file, "application/pdf")
+                }
+
+                var uploaded: RepositoryFile? = null
+                for (attempt in 0 until 6) {
+                    val latest = withContext(Dispatchers.IO) {
+                        repository.getRepositoryFiles(force = true)
+                    }
+                    uploaded = latest.firstOrNull {
+                        it.id !in before && it.name.equals(file.name, ignoreCase = true)
+                    } ?: latest.firstOrNull { it.id !in before }
+                    if (uploaded != null) break
+                    delay(1_200)
+                }
+
+                val fileRef = uploaded
+                    ?: throw IllegalStateException("No se pudo confirmar el PDF en Mis Recursos.")
+                val detail = withContext(Dispatchers.IO) {
+                    repository.getActivityDetail(task.courseId, task.id)
+                }
+                val result = withContext(Dispatchers.IO) {
+                    repository.respondActivity(task.id, listOf(fileRef), detail?.groupId ?: 0)
+                }
+                if (!result.success) {
+                    throw IllegalStateException(result.message ?: "No se pudo adjuntar el PDF.")
+                }
+
+                RepositoryProvider.dashboard.updateActivityStatus(
+                    task.id,
+                    ActivityStatus.COMPLETO,
+                    task.courseId,
+                    task.title,
+                    task.dueDate
+                )
+                addMessage("assistant", "PDF adjuntado a la tarea.")
+                notify("PDF adjuntado")
+            } catch (error: Exception) {
+                addMessage("assistant", "No pude adjuntar el PDF: ${error.message}")
+            } finally {
+                aiWorking = false
+                aiStage = ""
+            }
+        }
+    }
+
+    fun markComplete() {
+        val task = contextTask ?: return
+        aiWorking = true
+        aiStage = "Marcando la tarea como terminada..."
+
+        scope.launch {
+            try {
+                val repository = RepositoryProvider.repository
+                val detail = withContext(Dispatchers.IO) {
+                    repository.getActivityDetail(task.courseId, task.id)
+                }
+                val result = withContext(Dispatchers.IO) {
+                    repository.updateTaskClosure(task.id, true, detail?.groupId ?: 0)
+                }
+                if (!result.success) {
+                    throw IllegalStateException(result.message ?: "No se pudo cerrar la tarea.")
+                }
+
+                RepositoryProvider.dashboard.updateActivityStatus(
+                    task.id,
+                    ActivityStatus.COMPLETO,
+                    task.courseId,
+                    task.title,
+                    task.dueDate
+                )
+                addMessage("assistant", "Tarea marcada como terminada.")
+                notify("Tarea terminada")
+            } catch (error: Exception) {
+                addMessage("assistant", "No pude marcar la tarea: ${error.message}")
+            } finally {
+                aiWorking = false
+                aiStage = ""
+            }
+        }
     }
 
     BackHandler(enabled = panel != WorkspacePanel.NONE) {
@@ -369,6 +725,36 @@ fun AssistantScreen(
                 )
             }
 
+            if (messages.isNotEmpty()) {
+                item(key = "messages") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        messages.forEach { message -> ChatBubble(message) }
+                    }
+                }
+            }
+
+            if (aiWorking) {
+                item(key = "ai-status") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Text(
+                            text = aiStage.ifBlank { "Pensando..." },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
             item(key = "input") {
                 OutlinedTextField(
                     value = prompt,
@@ -392,13 +778,16 @@ fun AssistantScreen(
                                     contentDescription = "Dictar"
                                 )
                             }
-                            IconButton(onClick = {
-                                if (prompt.isBlank()) {
-                                    notify("Escribe una idea o elige una acción sugerida.")
-                                } else {
-                                    notify("El asistente se conectará a la IA en la siguiente fase.")
+                            IconButton(
+                                enabled = !aiWorking,
+                                onClick = {
+                                    if (prompt.isBlank()) {
+                                        notify("Escribe una idea o elige una acción sugerida.")
+                                    } else {
+                                        sendMessage(prompt)
+                                    }
                                 }
-                            }) {
+                            ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Send,
                                     contentDescription = "Enviar",
@@ -416,24 +805,24 @@ fun AssistantScreen(
                         QuickActionChip(
                             label = assistantSuggestions[0],
                             modifier = Modifier.weight(1f),
-                            onClick = { notify("Próximamente: ${assistantSuggestions[0]}") }
+                            onClick = { sendMessage(assistantSuggestions[0]) }
                         )
                         QuickActionChip(
                             label = assistantSuggestions[1],
                             modifier = Modifier.weight(1f),
-                            onClick = { notify("Próximamente: ${assistantSuggestions[1]}") }
+                            onClick = { sendMessage(assistantSuggestions[1]) }
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         QuickActionChip(
                             label = assistantSuggestions[2],
                             modifier = Modifier.weight(1f),
-                            onClick = { notify("Próximamente: ${assistantSuggestions[2]}") }
+                            onClick = { sendMessage(assistantSuggestions[2]) }
                         )
                         QuickActionChip(
                             label = assistantSuggestions[3],
                             modifier = Modifier.weight(1f),
-                            onClick = { notify("Próximamente: ${assistantSuggestions[3]}") }
+                            onClick = { sendMessage(assistantSuggestions[3]) }
                         )
                     }
                 }
@@ -441,6 +830,19 @@ fun AssistantScreen(
 
             item(key = "preview") {
                 PlanPreview()
+            }
+
+            val currentPdf = generatedPdf
+            if (currentPdf != null) {
+                item(key = "generated-pdf") {
+                    GeneratedPdfCard(
+                        file = currentPdf,
+                        enabled = !aiWorking,
+                        onPreview = { showPdfPreview = true },
+                        onAttach = { confirmAttach = true },
+                        onComplete = { confirmComplete = true }
+                    )
+                }
             }
         }
 
@@ -498,13 +900,10 @@ fun AssistantScreen(
                     panel = WorkspacePanel.NONE
                     notify("Ficha actualizada")
                 },
-                onDevelop = {
-                    panel = WorkspacePanel.NONE
-                    notify(
-                        "Listo para desarrollar: ${spec.format.label} · " +
-                            "${spec.sections.size} secciones"
-                    )
-                }
+                onDevelop = { develop() },
+                onAutocomplete = { autocomplete() },
+                autocompleteEnabled = serverReady,
+                autocompleteLoading = aiWorking
             )
         }
 
@@ -514,6 +913,66 @@ fun AssistantScreen(
                 .align(Alignment.BottomCenter)
                 .padding(16.dp)
         )
+
+        val pdfForActions = generatedPdf
+        if (confirmAttach && pdfForActions != null) {
+            AlertDialog(
+                onDismissRequest = { confirmAttach = false },
+                title = { Text("Adjuntar PDF") },
+                text = {
+                    Text(
+                        "Se subirá ${pdfForActions.name} a Mis Recursos y se adjuntará a la tarea."
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmAttach = false
+                            attachPdf(pdfForActions)
+                        }
+                    ) {
+                        Text("Adjuntar")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmAttach = false }) {
+                        Text("Cancelar")
+                    }
+                }
+            )
+        }
+
+        if (confirmComplete) {
+            AlertDialog(
+                onDismissRequest = { confirmComplete = false },
+                title = { Text("Marcar terminada") },
+                text = { Text("La tarea se marcará como completada en SIGEUN. ¿Continuar?") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmComplete = false
+                            markComplete()
+                        }
+                    ) {
+                        Text("Marcar")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmComplete = false }) {
+                        Text("Cancelar")
+                    }
+                }
+            )
+        }
+
+        if (showPdfPreview && pdfForActions != null) {
+            PdfPreviewDialog(
+                fileName = pdfForActions.name,
+                address = "",
+                onDismiss = { showPdfPreview = false },
+                localFile = pdfForActions
+            )
+        }
     }
 }
 
@@ -826,7 +1285,10 @@ private fun SpecPanel(
     onSpecChange: (WorkSpec) -> Unit,
     onClose: () -> Unit,
     onApply: () -> Unit,
-    onDevelop: () -> Unit
+    onDevelop: () -> Unit,
+    onAutocomplete: () -> Unit,
+    autocompleteEnabled: Boolean,
+    autocompleteLoading: Boolean
 ) {
     var newSection by rememberSaveable { mutableStateOf("") }
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
@@ -1144,21 +1606,34 @@ private fun SpecPanel(
                 )
 
                 OutlinedButton(
-                    onClick = { },
-                    enabled = false,
+                    onClick = onAutocomplete,
+                    enabled = autocompleteEnabled && !autocompleteLoading,
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.small
                 ) {
-                    Icon(
-                        Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    if (autocompleteLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     Spacer(Modifier.width(6.dp))
-                    Text("Autocompletar con IA")
+                    Text(
+                        if (autocompleteLoading) "Generando..." else "Autocompletar con IA"
+                    )
                 }
                 Text(
-                    text = "Se habilitará al conectar el servidor de IA.",
+                    text = if (autocompleteEnabled) {
+                        "La IA completará la ficha con la consigna."
+                    } else {
+                        "Configura el servidor en Ajustes para usar la IA."
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -1273,6 +1748,107 @@ private fun QuickActionChip(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
+        }
+    }
+}
+
+@Composable
+private fun ChatBubble(message: ChatMessage) {
+    val isUser = message.role == "user"
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.88f),
+            shape = MaterialTheme.shapes.medium,
+            color = if (isUser) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+            contentColor = if (isUser) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            border = if (isUser) {
+                null
+            } else {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+            }
+        ) {
+            Text(
+                text = message.text,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun GeneratedPdfCard(
+    file: File,
+    enabled: Boolean,
+    onPreview: () -> Unit,
+    onAttach: () -> Unit,
+    onComplete: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.Description,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Documento generado",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Text(
+                text = file.name,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onPreview,
+                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text("Ver PDF")
+                }
+                Button(
+                    onClick = onAttach,
+                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.small,
+                    enabled = enabled
+                ) {
+                    Text("Adjuntar")
+                }
+            }
+            TextButton(
+                onClick = onComplete,
+                enabled = enabled,
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text("Marcar terminada")
+            }
         }
     }
 }

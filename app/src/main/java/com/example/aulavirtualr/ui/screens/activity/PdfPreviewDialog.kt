@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -58,7 +60,8 @@ import java.io.File
 fun PdfPreviewDialog(
     fileName: String,
     address: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    localFile: File? = null
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -74,25 +77,27 @@ fun PdfPreviewDialog(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val cacheFile = remember {
-        File(context.cacheDir, "pdf-preview-${System.currentTimeMillis()}.pdf")
+        localFile ?: File(context.cacheDir, "pdf-preview-${System.currentTimeMillis()}.pdf")
     }
 
     DisposableEffect(Unit) {
         onDispose {
             runCatching { renderer?.close() }
-            cacheFile.delete()
+            if (localFile == null) cacheFile.delete()
         }
     }
 
-    LaunchedEffect(address) {
+    LaunchedEffect(address, localFile) {
         loading = true
         error = null
         try {
             val (pdf, count) = withContext(Dispatchers.IO) {
-                RepositoryProvider.repository.downloadAttachment(
-                    address,
-                    cacheFile
-                )
+                if (localFile == null) {
+                    RepositoryProvider.repository.downloadAttachment(
+                        address,
+                        cacheFile
+                    )
+                }
                 val descriptor = ParcelFileDescriptor.open(
                     cacheFile,
                     ParcelFileDescriptor.MODE_READ_ONLY
@@ -165,7 +170,12 @@ fun PdfPreviewDialog(
                 modifier = Modifier.fillMaxSize(),
                 color = Color.White
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                ) {
                     TopAppBar(
                         windowInsets = WindowInsets(0, 0, 0, 0),
                         colors = TopAppBarDefaults.topAppBarColors(

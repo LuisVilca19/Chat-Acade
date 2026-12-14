@@ -101,6 +101,18 @@ class TokenStore(context: Context) {
         prefs.edit().putString(KEY_THEME_MODE, mode).apply()
     }
 
+    fun serverUrl(): String = prefs.getString(KEY_SERVER_URL, "") ?: ""
+
+    fun setServerUrl(url: String) {
+        prefs.edit().putString(KEY_SERVER_URL, url.trim()).apply()
+    }
+
+    fun serverToken(): String = prefs.getString(KEY_SERVER_TOKEN, "") ?: ""
+
+    fun setServerToken(token: String) {
+        prefs.edit().putString(KEY_SERVER_TOKEN, token.trim()).apply()
+    }
+
     fun savedAccounts(): List<SavedAccount> {
         val raw = prefs.getString(KEY_SAVED_ACCOUNTS, null) ?: return emptyList()
         return runCatching {
@@ -174,7 +186,9 @@ class TokenStore(context: Context) {
             KEY_SAVED_ACCOUNTS,
             KEY_DISMISSED_REMEMBER,
             KEY_ENTRY_SOUND,
-            KEY_THEME_MODE
+            KEY_THEME_MODE,
+            KEY_SERVER_URL,
+            KEY_SERVER_TOKEN
         )
         val editor = prefs.edit()
         prefs.all.keys
@@ -236,6 +250,8 @@ class TokenStore(context: Context) {
         const val KEY_PERIOD = "period"
         const val KEY_ENTRY_SOUND = "entry_sound_enabled"
         const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_SERVER_URL = "server_url"
+        const val KEY_SERVER_TOKEN = "server_token"
         const val KEY_SAVED_ACCOUNTS = "saved_accounts"
         const val KEY_DISMISSED_REMEMBER = "dismissed_remember_accounts"
         const val KEY_ACTIVITY_STATUS_PREFIX = "activity_status_"
