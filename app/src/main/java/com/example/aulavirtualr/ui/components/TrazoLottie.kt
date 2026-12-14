@@ -1,5 +1,11 @@
 package com.example.aulavirtualr.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,7 +15,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,35 +30,37 @@ import com.example.aulavirtualr.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.delay
 
 /**
- * Fondo decorativo del chat vacío. Corre una sola vez por workspace y queda
- * en el último frame; no repite al volver a entrar.
+ * Fondo decorativo del chat vacío. Va y vuelve en bucle, con una respiración
+ * suave de opacidad; arranca cada vez que se muestra el estado vacío.
  */
 @Composable
-fun AssistantBackgroundLottie(
-    workspaceId: String?,
-    modifier: Modifier = Modifier
-) {
+fun AssistantBackgroundLottie(modifier: Modifier = Modifier) {
     val isDark = LocalDarkTheme.current
     val composition by rememberLottieComposition(
         LottieCompositionSpec.RawRes(
             if (isDark) R.raw.background2_dark else R.raw.background2_light
         )
     )
-    var played by rememberSaveable(workspaceId ?: "empty-workspace") {
-        mutableStateOf(false)
-    }
+    val transition = rememberInfiniteTransition(label = "assistantBackground")
+    val backgroundAlpha by transition.animateFloat(
+        initialValue = if (isDark) 0.08f else 0.11f,
+        targetValue = if (isDark) 0.16f else 0.21f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5_200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "assistantBackgroundAlpha"
+    )
     val animation = animateLottieCompositionAsState(
         composition = composition,
-        iterations = 1,
-        isPlaying = !played
+        iterations = LottieConstants.IterateForever,
+        reverseOnRepeat = true,
+        speed = 0.5f
     )
-    LaunchedEffect(animation.isAtEnd) {
-        if (animation.isAtEnd) played = true
-    }
     LottieAnimation(
         composition = composition,
-        progress = { if (played) 1f else animation.progress },
-        modifier = modifier.alpha(if (isDark) 0.14f else 0.18f)
+        progress = { animation.progress },
+        modifier = modifier.alpha(backgroundAlpha)
     )
 }
 

@@ -555,7 +555,6 @@ private fun EmptyContent(
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         AssistantBackgroundLottie(
-            workspaceId = state.workspaceId,
             modifier = Modifier
                 .align(Alignment.Center)
                 .fillMaxWidth(0.92f)
