@@ -7,6 +7,31 @@
 
 ---
 
+## Actualización — 13 de diciembre de 2026, 22:15
+
+**Commit:** `aade243` · `main == origin/main` · working tree limpio.
+
+Implementado desde el handoff original:
+
+- **Room/SQLite real** (`trazo.db`): `workspaces`, `workspace_sections`, `workspace_sources`, `messages`, `plan_steps`, `ai_questions`. Los hilos, la ficha, los mensajes, las preguntas, el plan y la ruta del PDF sobreviven al cierre de la app.
+- **ViewModel del asistente**: estado del flujo, llamadas de IA, persistencia y cancelación.
+- **Rediseño del chat**: estado vacío centrado, cabecera compacta del proyecto, “Ver consigna” desplegable, composer con `+`, preguntas una a una, plan real con progreso y tarjeta del documento.
+- **Detener** con cancelación real de la llamada OkHttp (`AiApi.cancel()`), sin dejar mensajes de error falsos.
+- **Deshacer** del último mensaje escrito por el estudiante: lo quita del chat junto con sus respuestas, descarta plan/preguntas y devuelve el texto al composer.
+- **Plan**: termina en “Revisar el documento” y el cierre es local (“Planificación lista”). Las acciones de SIGEUN quedan dentro de “Entrega”, colapsadas y con advertencia explícita. **Adjuntar y marcar terminada siguen sin probarse.**
+- **Iconos del composer centrados** respecto al campo de texto.
+- **Hilos reales** en el panel izquierdo.
+- **KSP con AGP 9**: `android.disallowKotlinSourceSets=false` en `gradle.properties` (necesario para las fuentes generadas por Room).
+
+Pendiente inmediato:
+
+1. Animaciones Lottie: carga/pensando, chat nuevo, adjuntar y entregar.
+2. Probar adjuntar/marcar terminada **solo en una tarea de prueba**; nunca en el proyecto final real.
+3. Revisar `compileSdk 36` (hoy 37).
+4. 3 pruebas de usuario, informe de 15 secciones, PPT, APK y ZIP.
+
+---
+
 ## 1. Repositorio
 
 | Dato | Valor |
