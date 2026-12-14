@@ -80,6 +80,7 @@ import com.example.aulavirtualr.data.model.ChatMessage
 import com.example.aulavirtualr.data.model.MessageKind
 import com.example.aulavirtualr.data.model.MessageRole
 import com.example.aulavirtualr.data.model.PlanStep
+import com.example.aulavirtualr.ui.components.WorkingLottie
 import java.io.File
 
 @Composable
@@ -226,10 +227,7 @@ fun WorkingRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(15.dp),
-            strokeWidth = 2.dp
-        )
+        WorkingLottie(modifier = Modifier.size(48.dp))
         Text(
             text = label.ifBlank { "Pensando…" },
             style = MaterialTheme.typography.bodySmall,

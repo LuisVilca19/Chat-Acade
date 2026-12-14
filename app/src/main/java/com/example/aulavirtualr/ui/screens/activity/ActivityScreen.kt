@@ -74,6 +74,7 @@ import com.example.aulavirtualr.data.model.RepositoryFile
 import com.example.aulavirtualr.data.model.Resource
 import com.example.aulavirtualr.data.model.TaskAttachment
 import com.example.aulavirtualr.data.model.TaskAttachments
+import com.example.aulavirtualr.ui.components.ConfettiOverlay
 import com.example.aulavirtualr.ui.components.EmptyState
 import com.example.aulavirtualr.ui.components.StatusChip
 import com.example.aulavirtualr.ui.util.formatDueDate
@@ -119,6 +120,7 @@ fun ActivityScreen(
     var submitting by remember { mutableStateOf(false) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
     var actionError by remember { mutableStateOf<String?>(null) }
+    var showConfetti by remember { mutableStateOf(false) }
 
     val newFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -223,9 +225,10 @@ fun ActivityScreen(
         val activity = detail?.activity ?: return
         val files = repositoryFiles.filter { it.id in selectedFileIds }
         if (files.isEmpty()) return
+        if (submitting) return
         showSubmitConfirmation = false
+        submitting = true
         scope.launch {
-            submitting = true
             actionError = null
             actionMessage = null
             try {
@@ -283,6 +286,7 @@ fun ActivityScreen(
                 showRepositoryPicker = false
                 selectedFileIds = emptySet()
                 actionMessage = result.message ?: "Entrega registrada."
+                showConfetti = true
             } catch (exception: Exception) {
                 showRepositoryPicker = false
                 actionError = exception.message ?: "No se pudo registrar la entrega."
@@ -294,9 +298,10 @@ fun ActivityScreen(
 
     fun confirmClose() {
         val activity = detail?.activity ?: return
+        if (submitting) return
         showCloseConfirmation = false
+        submitting = true
         scope.launch {
-            submitting = true
             actionError = null
             actionMessage = null
             try {
@@ -484,8 +489,9 @@ fun ActivityScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
-        val current = detail
-        when {
+        Box(modifier = Modifier.fillMaxSize()) {
+            val current = detail
+            when {
             loading && current == null -> {
                 Box(
                     modifier = Modifier
@@ -583,6 +589,12 @@ fun ActivityScreen(
                     item { AiCard() }
                 }
             }
+        }
+        ConfettiOverlay(
+            visible = showConfetti,
+            onFinished = { showConfetti = false },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
         }
     }
 

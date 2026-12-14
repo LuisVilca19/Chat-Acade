@@ -118,7 +118,11 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
     private val restored = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val restoredFlow = restored.asSharedFlow()
 
+    private val celebrations = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val celebrationFlow = celebrations.asSharedFlow()
+
     private var workJob: Job? = null
+    private var sigeunActionInFlight = false
 
     init {
         viewModelScope.launch { repository.migrateLegacyPlan() }
@@ -552,16 +556,20 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             notices.tryEmit("Genera el PDF antes de adjuntarlo.")
             return
         }
-        if (state.working) return
+        if (state.working || sigeunActionInFlight) return
+
+        // Se marca de forma síncrona para que un doble toque no lance dos subidas.
+        sigeunActionInFlight = true
+        transient.update {
+            it.copy(
+                working = true,
+                stoppable = false,
+                label = "Subiendo el PDF a SIGEUN…"
+            )
+        }
 
         workJob = viewModelScope.launch {
-            transient.update {
-                it.copy(
-                    working = true,
-                    stoppable = false,
-                    label = "Subiendo el PDF a SIGEUN…"
-                )
-            }
+            var uploadedName: String? = null
             try {
                 val activity = task.toActivity()
                 val repo = RepositoryProvider.repository
@@ -588,6 +596,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                     ?: throw IllegalStateException(
                         "No se pudo confirmar el PDF en Mis Recursos."
                     )
+                uploadedName = fileRef.name
                 val detail = withContext(Dispatchers.IO) {
                     repo.getActivityDetail(activity.courseId, activity.id)
                 }
@@ -617,14 +626,19 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                     "PDF adjuntado a la tarea."
                 )
                 notices.tryEmit("PDF adjuntado")
+                celebrations.tryEmit(Unit)
             } catch (error: Exception) {
                 ensureActive()
+                val uploadedNote = uploadedName?.let {
+                    "El PDF quedó en Mis Recursos ($it), pero SIGEUN no registró la entrega. "
+                }.orEmpty()
                 repository.addMessage(
                     id,
                     MessageRole.ASSISTANT,
-                    "No pude adjuntar el PDF: ${error.friendly()}"
+                    "No pude adjuntar el PDF. $uploadedNote${error.friendly()}"
                 )
             } finally {
+                sigeunActionInFlight = false
                 workJob = null
                 transient.update {
                     it.copy(working = false, stoppable = false, label = "")
@@ -641,16 +655,18 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             notices.tryEmit("Adjunta una tarea de SIGEUN primero.")
             return
         }
-        if (state.working) return
+        if (state.working || sigeunActionInFlight) return
+
+        sigeunActionInFlight = true
+        transient.update {
+            it.copy(
+                working = true,
+                stoppable = false,
+                label = "Marcando la tarea…"
+            )
+        }
 
         workJob = viewModelScope.launch {
-            transient.update {
-                it.copy(
-                    working = true,
-                    stoppable = false,
-                    label = "Marcando la tarea…"
-                )
-            }
             try {
                 val activity = task.toActivity()
                 val repo = RepositoryProvider.repository
@@ -687,6 +703,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                     "No pude marcar la tarea: ${error.friendly()}"
                 )
             } finally {
+                sigeunActionInFlight = false
                 workJob = null
                 transient.update {
                     it.copy(working = false, stoppable = false, label = "")

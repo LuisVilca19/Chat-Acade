@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,6 +77,8 @@ import com.example.aulavirtualr.data.model.Activity
 import com.example.aulavirtualr.data.model.ActivityStatus
 import com.example.aulavirtualr.data.model.ActivityType
 import com.example.aulavirtualr.data.model.WorkspaceStage
+import com.example.aulavirtualr.ui.components.AssistantBackgroundLottie
+import com.example.aulavirtualr.ui.components.ConfettiOverlay
 import com.example.aulavirtualr.ui.screens.activity.PdfPreviewDialog
 import kotlinx.coroutines.launch
 import java.io.File
@@ -104,6 +108,9 @@ fun AssistantScreen(
     var showPdfPreview by rememberSaveable { mutableStateOf(false) }
     var confirmAttach by rememberSaveable { mutableStateOf(false) }
     var confirmComplete by rememberSaveable { mutableStateOf(false) }
+    var attachUnderstood by rememberSaveable { mutableStateOf(false) }
+    var completeUnderstood by rememberSaveable { mutableStateOf(false) }
+    var showConfetti by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { RepositoryProvider.dashboard.refresh() }
     LaunchedEffect(Unit) {
@@ -114,6 +121,9 @@ fun AssistantScreen(
             composerText = text
             panel = WorkspacePanel.NONE
         }
+    }
+    LaunchedEffect(Unit) {
+        viewModel.celebrationFlow.collect { showConfetti = true }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshSettings()
@@ -249,8 +259,14 @@ fun AssistantScreen(
                         onStop = viewModel::stop,
                         onPreviewPdf = { showPdfPreview = true },
                         onPlanningDone = viewModel::markPlanningDone,
-                        onAttachPdf = { confirmAttach = true },
-                        onComplete = { confirmComplete = true },
+                        onAttachPdf = {
+                            attachUnderstood = false
+                            confirmAttach = true
+                        },
+                        onComplete = {
+                            completeUnderstood = false
+                            confirmComplete = true
+                        },
                         composerText = composerText,
                         onComposerChange = { composerText = it },
                         onSubmit = ::submit,
@@ -336,6 +352,12 @@ fun AssistantScreen(
                 .padding(start = 16.dp, end = 16.dp, bottom = 96.dp)
         )
 
+        ConfettiOverlay(
+            visible = showConfetti,
+            onFinished = { showConfetti = false },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+
         if (showTaskPicker) {
             TaskPickerDialog(
                 tasks = pendingTasks,
@@ -372,18 +394,36 @@ fun AssistantScreen(
 
         if (confirmAttach && pdfFile != null) {
             AlertDialog(
-                onDismissRequest = { confirmAttach = false },
+                onDismissRequest = {
+                    confirmAttach = false
+                    attachUnderstood = false
+                },
                 title = { Text("Adjuntar PDF") },
                 text = {
-                    Text(
-                        "Se subirá ${pdfFile.name} a Mis Recursos y se adjuntará " +
-                            "como entrega de la tarea. Es una acción real en SIGEUN."
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Se subirá ${pdfFile.name} a Mis Recursos y se adjuntará " +
+                                "como entrega de la tarea. Es una acción real en SIGEUN."
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = attachUnderstood,
+                                onCheckedChange = { attachUnderstood = it }
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Entiendo que se subirá y entregará el PDF en SIGEUN.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
                 },
                 confirmButton = {
                     TextButton(
+                        enabled = attachUnderstood && !state.working,
                         onClick = {
                             confirmAttach = false
+                            attachUnderstood = false
                             viewModel.attachPdf()
                         }
                     ) {
@@ -391,7 +431,12 @@ fun AssistantScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { confirmAttach = false }) {
+                    TextButton(
+                        onClick = {
+                            confirmAttach = false
+                            attachUnderstood = false
+                        }
+                    ) {
                         Text("Cancelar")
                     }
                 }
@@ -400,18 +445,36 @@ fun AssistantScreen(
 
         if (confirmComplete) {
             AlertDialog(
-                onDismissRequest = { confirmComplete = false },
+                onDismissRequest = {
+                    confirmComplete = false
+                    completeUnderstood = false
+                },
                 title = { Text("Marcar terminada") },
                 text = {
-                    Text(
-                        "La tarea se cerrará como completada en SIGEUN. " +
-                            "Esta acción no se puede deshacer desde Trazo. ¿Continuar?"
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "La tarea se cerrará como completada en SIGEUN. " +
+                                "Esta acción no se puede deshacer desde Trazo."
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = completeUnderstood,
+                                onCheckedChange = { completeUnderstood = it }
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Entiendo que se cerrará la tarea en SIGEUN.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
                 },
                 confirmButton = {
                     TextButton(
+                        enabled = completeUnderstood && !state.working,
                         onClick = {
                             confirmComplete = false
+                            completeUnderstood = false
                             viewModel.markComplete()
                         }
                     ) {
@@ -419,7 +482,12 @@ fun AssistantScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { confirmComplete = false }) {
+                    TextButton(
+                        onClick = {
+                            confirmComplete = false
+                            completeUnderstood = false
+                        }
+                    ) {
                         Text("Cancelar")
                     }
                 }
@@ -485,13 +553,22 @@ private fun EmptyContent(
     onAnalyze: () -> Unit,
     onAttachProject: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 22.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        AssistantBackgroundLottie(
+            workspaceId = state.workspaceId,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth(0.92f)
+                .aspectRatio(1f)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 22.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
         Box(
             modifier = Modifier
                 .size(58.dp)
@@ -579,6 +656,7 @@ private fun EmptyContent(
                 )
             }
         }
+    }
     }
 }
 
