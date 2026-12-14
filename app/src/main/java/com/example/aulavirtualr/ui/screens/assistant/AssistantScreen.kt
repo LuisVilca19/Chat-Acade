@@ -152,15 +152,14 @@ fun AssistantScreen(
         state.plan.size,
         state.workspaceId,
         state.activeQuestion?.id,
-        state.stage
+        state.stage,
+        state.working
     ) {
         planExpanded = state.plan.isNotEmpty() &&
+            !state.working &&
             state.activeQuestion == null &&
             state.stage != WorkspaceStage.PDF_READY &&
             state.stage != WorkspaceStage.DONE
-    }
-    LaunchedEffect(state.working) {
-        if (state.working) planExpanded = false
     }
 
     val pdfFile = remember(state.pdfPath) {
@@ -242,7 +241,7 @@ fun AssistantScreen(
                         pdfFile = pdfFile,
                         planExpanded = planExpanded,
                         onTogglePlan = { planExpanded = !planExpanded },
-                        onToggleStep = viewModel::toggleStep,
+                        onDevelop = viewModel::develop,
                         consignaExpanded = consignaExpanded,
                         onToggleConsigna = { consignaExpanded = !consignaExpanded },
                         onAttachTask = { showTaskPicker = true },
@@ -694,7 +693,7 @@ private fun ConversationContent(
     pdfFile: File?,
     planExpanded: Boolean,
     onTogglePlan: () -> Unit,
-    onToggleStep: (com.example.aulavirtualr.data.model.PlanStep) -> Unit,
+    onDevelop: () -> Unit,
     consignaExpanded: Boolean,
     onToggleConsigna: () -> Unit,
     onAttachTask: () -> Unit,
@@ -814,8 +813,12 @@ private fun ConversationContent(
                 PlanCard(
                     steps = state.plan,
                     expanded = planExpanded,
+                    canDevelop = state.stage == WorkspaceStage.PLAN_READY &&
+                        state.activeQuestion == null &&
+                        !state.working,
+                    working = state.working,
                     onToggle = onTogglePlan,
-                    onToggleStep = onToggleStep
+                    onDevelop = onDevelop
                 )
             }
 

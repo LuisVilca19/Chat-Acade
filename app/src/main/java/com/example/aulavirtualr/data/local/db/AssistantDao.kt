@@ -77,6 +77,12 @@ interface AssistantDao {
     suspend fun countPendingQuestions(workspaceId: String): Int
 
     @Query(
+        "SELECT COUNT(*) FROM ai_questions WHERE workspaceId = :workspaceId " +
+            "AND answer IS NOT NULL AND answer != ''"
+    )
+    suspend fun countAnsweredQuestions(workspaceId: String): Int
+
+    @Query(
         "SELECT * FROM workspace_sections WHERE workspaceId = :workspaceId " +
             "ORDER BY position ASC"
     )

@@ -340,8 +340,10 @@ fun QuestionCard(
 fun PlanCard(
     steps: List<PlanStep>,
     expanded: Boolean,
+    canDevelop: Boolean,
+    working: Boolean,
     onToggle: () -> Unit,
-    onToggleStep: (PlanStep) -> Unit
+    onDevelop: () -> Unit
 ) {
     val done = steps.count { it.done }
     val total = steps.size
@@ -422,6 +424,25 @@ fun PlanCard(
                 trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
             )
 
+            if (canDevelop) {
+                Button(
+                    onClick = onDevelop,
+                    enabled = !working,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Desarrollar el informe")
+                }
+            }
+
             AnimatedVisibility(
                 visible = expanded,
                 enter = expandVertically(tween(220)) + fadeIn(tween(220)),
@@ -440,8 +461,6 @@ fun PlanCard(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable { onToggleStep(step) }
                                 .padding(horizontal = 4.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -477,7 +496,7 @@ fun PlanCard(
                         }
                     }
                     Text(
-                        text = "Los pasos se marcan solos al avanzar. Puedes corregirlos.",
+                        text = "El plan se actualiza solo según avanza el flujo.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp, top = 4.dp)

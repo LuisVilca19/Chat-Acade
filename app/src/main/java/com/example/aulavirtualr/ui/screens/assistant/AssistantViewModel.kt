@@ -361,24 +361,6 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun toggleStep(step: PlanStep) {
-        val id = activeId.value ?: return
-        viewModelScope.launch {
-            val done = !step.done
-            repository.toggleStep(step.id, done)
-            if (step.kind == PlanStepKind.REVIEW) {
-                repository.setStage(
-                    id,
-                    when {
-                        done -> WorkspaceStage.DONE
-                        uiState.value.pdfPath != null -> WorkspaceStage.PDF_READY
-                        else -> WorkspaceStage.PLAN_READY
-                    }
-                )
-            }
-        }
-    }
-
     /** Detiene la generación en curso y libera la llamada HTTP. */
     fun stop() {
         if (!transient.value.stoppable) return
@@ -768,10 +750,19 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         val pending = repository.countPendingQuestions(workspaceId)
         if (pending == 0) {
             repository.setStepsDoneByKind(workspaceId, PlanStepKind.QUESTIONS, true)
+            val answered = repository.countAnsweredQuestions(workspaceId)
+            val message = if (answered == 0) {
+                "Omitiste todas las preguntas. Puedo continuar con la información " +
+                    "disponible, pero el informe será más general. Revisa el plan y " +
+                    "pulsa “Desarrollar el informe”."
+            } else {
+                "Gracias, ya tengo lo necesario. Revisa el plan y pulsa " +
+                    "“Desarrollar el informe”."
+            }
             repository.addMessage(
                 workspaceId,
                 MessageRole.ASSISTANT,
-                "Gracias, ya tengo lo necesario. Revisa el plan y pulsa Desarrollar."
+                message
             )
             return
         }
@@ -819,7 +810,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             add(PlanStepKind.ANALYZE to "Analizar la consigna")
             add(PlanStepKind.SPEC to "Revisar la ficha del trabajo")
             if (hasQuestions) {
-                add(PlanStepKind.QUESTIONS to "Responder las preguntas de la IA")
+                add(PlanStepKind.QUESTIONS to "Revisar las preguntas de la IA")
             }
             add(PlanStepKind.REDACT to "Redactar las secciones")
             add(PlanStepKind.COMPILE to "Compilar el PDF")
@@ -937,9 +928,19 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             put("template", state.spec.designBase.name.lowercase())
         }
         putJsonArray("sources") {
+            // El servidor espera objetos {name, text}. Solo tenemos los nombres
+            // de los recursos, así que no inventamos el contenido.
             (state.task.sources + state.spec.sources)
                 .distinct()
-                .forEach { add(JsonPrimitive(it)) }
+                .take(10)
+                .forEach { name ->
+                    add(
+                        buildJsonObject {
+                            put("name", name)
+                            put("text", "")
+                        }
+                    )
+                }
         }
         put("notes", questionNotes(state))
     }

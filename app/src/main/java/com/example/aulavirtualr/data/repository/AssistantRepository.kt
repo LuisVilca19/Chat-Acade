@@ -284,6 +284,9 @@ class AssistantRepository(
     suspend fun countPendingQuestions(workspaceId: String): Int =
         dao.countPendingQuestions(workspaceId)
 
+    suspend fun countAnsweredQuestions(workspaceId: String): Int =
+        dao.countAnsweredQuestions(workspaceId)
+
     suspend fun countMessages(workspaceId: String): Int =
         dao.countMessages(workspaceId)
 
