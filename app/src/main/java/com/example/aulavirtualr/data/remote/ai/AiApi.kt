@@ -14,9 +14,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -65,12 +67,30 @@ class AiApi(
     private val json = Json { ignoreUnknownKeys = true }
     private val mediaType = "application/json; charset=utf-8".toMediaType()
 
+    @Volatile
+    private var activeCall: Call? = null
+
+    /** Cancela la petición en curso (por ejemplo, al pulsar Detener). */
+    fun cancel() {
+        activeCall?.cancel()
+    }
+
+    private fun execute(request: Request): Response {
+        val call = client.newCall(request)
+        activeCall = call
+        return try {
+            call.execute()
+        } finally {
+            if (activeCall === call) activeCall = null
+        }
+    }
+
     suspend fun health(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url("${baseUrl.trimEnd('/')}/health")
             .get()
             .build()
-        client.newCall(request).execute().use { response -> response.isSuccessful }
+        execute(request).use { response -> response.isSuccessful }
     }
 
     suspend fun outline(
@@ -143,7 +163,7 @@ class AiApi(
             .header("Authorization", "Bearer $token")
             .get()
             .build()
-        client.newCall(request).execute().use { response ->
+        execute(request).use { response ->
             if (!response.isSuccessful) {
                 throw AiApiException(
                     response.code,
@@ -171,7 +191,7 @@ class AiApi(
             .post(body.toString().toRequestBody(mediaType))
             .build()
 
-        client.newCall(request).execute().use { response ->
+        execute(request).use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 val message = runCatching {
