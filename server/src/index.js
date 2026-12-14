@@ -7,6 +7,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileReport } from './latex.js';
 import { sampleSpec, specSchema } from './spec.js';
+import {
+  draftRequestSchema,
+  outlineRequestSchema,
+  runDraft,
+  runOutline
+} from './ai.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -40,6 +46,8 @@ app.addHook('onRequest', async (request, reply) => {
 });
 
 const rateHits = new Map();
+const aiHits = new Map();
+const AI_DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT || 20);
 
 function allowRequest(key, limit) {
   const now = Date.now();
@@ -51,6 +59,14 @@ function allowRequest(key, limit) {
   entry.count += 1;
   rateHits.set(key, entry);
   return entry.count <= limit;
+}
+
+function allowAiCall() {
+  const today = new Date().toISOString().slice(0, 10);
+  const used = aiHits.get(today) || 0;
+  if (used >= AI_DAILY_LIMIT) return false;
+  aiHits.set(today, used + 1);
+  return true;
 }
 
 app.get('/health', async () => ({
@@ -100,19 +116,80 @@ app.post('/v1/compile', async (request, reply) => {
   }
 });
 
-app.post('/v1/outline', async (_request, reply) =>
-  reply.code(501).send({
-    error: 'not_implemented',
-    message: 'La generación con IA se conectará en la siguiente fase.'
-  })
-);
+function aiErrorStatus(error) {
+  if (error.code === 'ai_not_configured') return 503;
+  if (error.code === 'ai_daily_limit') return 429;
+  if (error.status === 504) return 504;
+  return 502;
+}
 
-app.post('/v1/draft', async (_request, reply) =>
-  reply.code(501).send({
-    error: 'not_implemented',
-    message: 'La generación con IA se conectará en la siguiente fase.'
-  })
-);
+app.post('/v1/outline', async (request, reply) => {
+  if (!allowRequest(`outline:${request.ip}`, 10)) {
+    return reply.code(429).send({
+      error: 'rate_limited',
+      message: 'Demasiadas solicitudes. Intenta en un minuto.'
+    });
+  }
+
+  const parsed = outlineRequestSchema.safeParse(request.body);
+  if (!parsed.success) {
+    return reply.code(400).send({
+      error: 'invalid_request',
+      message: 'La tarea no es válida.',
+      details: parsed.error.flatten()
+    });
+  }
+
+  try {
+    const result = await runOutline(parsed.data, { aiLimit: allowAiCall });
+    return reply.send(result);
+  } catch (error) {
+    request.log.error({ err: error }, 'outline_failed');
+    return reply.code(aiErrorStatus(error)).send({
+      error:
+        error.code ||
+        (error.name === 'ZodError' ? 'invalid_ai_response' : 'ai_failed'),
+      message:
+        error.name === 'ZodError'
+          ? 'La IA devolvió un formato inválido. Intenta de nuevo.'
+          : error.message || 'No se pudo generar la estructura.'
+    });
+  }
+});
+
+app.post('/v1/draft', async (request, reply) => {
+  if (!allowRequest(`draft:${request.ip}`, 10)) {
+    return reply.code(429).send({
+      error: 'rate_limited',
+      message: 'Demasiadas solicitudes. Intenta en un minuto.'
+    });
+  }
+
+  const parsed = draftRequestSchema.safeParse(request.body);
+  if (!parsed.success) {
+    return reply.code(400).send({
+      error: 'invalid_request',
+      message: 'La ficha no es válida.',
+      details: parsed.error.flatten()
+    });
+  }
+
+  try {
+    const result = await runDraft(parsed.data, { aiLimit: allowAiCall });
+    return reply.send(result);
+  } catch (error) {
+    request.log.error({ err: error }, 'draft_failed');
+    return reply.code(aiErrorStatus(error)).send({
+      error:
+        error.code ||
+        (error.name === 'ZodError' ? 'invalid_ai_response' : 'ai_failed'),
+      message:
+        error.name === 'ZodError'
+          ? 'La IA devolvió un formato inválido. Intenta de nuevo.'
+          : error.message || 'No se pudo redactar el documento.'
+    });
+  }
+});
 
 setInterval(async () => {
   const maxAge = 60 * 60 * 1000;
