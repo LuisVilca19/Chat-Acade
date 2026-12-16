@@ -1,5 +1,6 @@
 package com.example.aulavirtualr.ui.screens.home
 
+import com.example.aulavirtualr.ui.screens.assistant.taskStage
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -88,6 +89,7 @@ private val plannerTemplates = listOf(
 
 @Composable
 fun HomeScreen(
+    onPlanTask: (Activity) -> Unit,
     onCourseClick: (String) -> Unit,
     onTaskClick: (Activity) -> Unit,
     onSeeAllTasks: () -> Unit,
@@ -124,13 +126,8 @@ fun HomeScreen(
     val upcoming = pending
         .filter { it.dueDate != null && it.dueDate.isAfter(now) }
         .sortedBy { it.dueDate }
-    val overdue = pending
-        .filter { it.dueDate != null && !it.dueDate.isAfter(now) }
-        .sortedByDescending { it.dueDate }
-
     val nextTask = upcoming.firstOrNull()
-    val spaces = (upcoming + overdue).distinctBy { it.id }
-    val carouselSpaces = if (nextTask != null) spaces.drop(1) else spaces
+    val carouselSpaces = upcoming.drop(1)
     val courseLabels = dashboard.courses.associate { it.id to it.code }
     val firstName = RepositoryProvider.displayName()
         .trim()
@@ -156,7 +153,7 @@ fun HomeScreen(
                 NextTaskHero(
                     activity = nextTask,
                     courseLabel = courseLabels[nextTask.courseId],
-                    onPlan = onOpenAssistant,
+                    onPlan = { onPlanTask(nextTask) },
                     onOpenTask = { onTaskClick(nextTask) }
                 )
             } else {
@@ -184,7 +181,7 @@ fun HomeScreen(
 
         item(key = "spaces") {
             SectionHeader(
-                title = "Seguir planificando",
+                title = "Próximas tareas",
                 action = "Ver todo",
                 onAction = onOpenSpaces
             )
@@ -429,7 +426,7 @@ private fun NextTaskHero(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 StatusChip(status = activity.status)
-                PlanChip()
+                PlanChip(taskStage(activity))
             }
 
             Button(
@@ -442,7 +439,7 @@ private fun NextTaskHero(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text("Planificar")
+                Text("Abrir en Trazo")
             }
         }
     }
@@ -566,7 +563,7 @@ private fun SpaceCard(
                     text = if (activity.status == ActivityStatus.COMPLETO) {
                         "Completado"
                     } else {
-                        "Sin plan · toca para empezar"
+                        taskStage(activity) + "  →"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (activity.status == ActivityStatus.COMPLETO) {
@@ -752,14 +749,14 @@ private fun CourseCode(label: String) {
 }
 
 @Composable
-private fun PlanChip() {
+private fun PlanChip(label: String) {
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         shape = RoundedCornerShape(50)
     ) {
         Text(
-            text = "Sin plan",
+            text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)

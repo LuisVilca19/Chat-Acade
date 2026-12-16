@@ -216,7 +216,7 @@ const systemPrompt =
 
 export async function runOutline(request, { aiLimit }) {
   const cacheKey = createHash('sha256')
-    .update(JSON.stringify({ type: 'outline', request }))
+    .update(JSON.stringify({ type: 'outline-v2', request }))
     .digest('hex');
   const cached = cache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
@@ -247,11 +247,15 @@ Devuelve SOLO este objeto JSON:
   "sections": ["título de sección", "..."],
   "requirements": ["requisito concreto", "..."],
   "risks": ["riesgo o error común", "..."],
-  "questions": ["pregunta útil para el docente", "..."]
+  "questions": ["pregunta útil para el estudiante", "..."]
 }
 
 Reglas:
-- Entre 4 y 8 secciones.
+- Entre 4 y 8 secciones. Conserva los títulos exigidos por el docente.
+- Ordena los requisitos explícitos por dependencia. Usa acciones concretas y conserva cantidades y formatos.
+- En summary indica el primer paso realizable, qué evidencia producir y cómo revisarla.
+- Si hay avances o cambios en las notas, adapta el siguiente paso. Distingue sugerencias de obligaciones.
+- Pregunta al estudiante solo por decisiones que cambien el plan y que no estén respondidas.
 - No inventes requisitos que no estén en la consigna.
 - Si la consigna no menciona rúbrica, no la inventes.
 - Usa español.

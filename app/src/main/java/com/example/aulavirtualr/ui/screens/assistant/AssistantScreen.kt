@@ -88,6 +88,8 @@ private enum class WorkspacePanel { NONE, THREADS, SPEC }
 
 @Composable
 fun AssistantScreen(
+    requestedTask: Activity?,
+    onConsumed: () -> Unit,
     onOpenSpaces: () -> Unit,
     onOpenTask: (Activity) -> Unit
 ) {
@@ -102,7 +104,7 @@ fun AssistantScreen(
     var panel by rememberSaveable { mutableStateOf(WorkspacePanel.NONE) }
     var composerText by rememberSaveable { mutableStateOf("") }
     var consignaExpanded by rememberSaveable { mutableStateOf(false) }
-    var planExpanded by rememberSaveable { mutableStateOf(true) }
+    var planExpanded by rememberSaveable { mutableStateOf(false) }
     var showTaskPicker by rememberSaveable { mutableStateOf(false) }
     var showAttachSheet by rememberSaveable { mutableStateOf(false) }
     var showPdfPreview by rememberSaveable { mutableStateOf(false) }
@@ -138,7 +140,12 @@ fun AssistantScreen(
     val defaultCourse = dashboard.courses.firstOrNull { it.id == defaultTask?.courseId }
     val courseLabels = dashboard.courses.associate { it.id to it.code }
 
-    LaunchedEffect(defaultTask?.id, defaultCourse?.id) {
+    LaunchedEffect(requestedTask, defaultTask?.id, defaultCourse?.id) {
+        if (requestedTask != null) {
+            viewModel.resumeTask(requestedTask, dashboard.courses.firstOrNull { it.id == requestedTask.courseId })
+            onConsumed()
+            return@LaunchedEffect
+        }
         if (defaultTask != null && defaultCourse != null) {
             viewModel.bindDefaultTask(defaultTask, defaultCourse)
         }
@@ -155,11 +162,7 @@ fun AssistantScreen(
         state.stage,
         state.working
     ) {
-        planExpanded = state.plan.isNotEmpty() &&
-            !state.working &&
-            state.activeQuestion == null &&
-            state.stage != WorkspaceStage.PDF_READY &&
-            state.stage != WorkspaceStage.DONE
+        planExpanded = false
     }
 
     val pdfFile = remember(state.pdfPath) {
@@ -592,15 +595,15 @@ private fun EmptyContent(
         Spacer(Modifier.height(18.dp))
 
         Text(
-            text = "Planifiquemos esta tarea",
+            text = "¿Qué vamos a desarrollar?",
             style = MaterialTheme.typography.headlineLarge,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Trazo lee la consigna, te hace las preguntas necesarias y " +
-                "prepara el plan y el PDF del informe.",
+            text = "Convierte tu consigna en pasos concretos. " +
+                "Avanza a tu ritmo y comparte tu plan.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -731,7 +734,7 @@ private fun ConversationContent(
 
     LaunchedEffect(state.messages.size, state.working, pdfFile?.path) {
         if (state.messages.isNotEmpty()) {
-            listState.animateScrollToItem(state.messages.size)
+            listState.animateScrollToItem(listState.layoutInfo.totalItemsCount.coerceAtLeast(1) - 1)
         }
     }
 
@@ -810,6 +813,9 @@ private fun ConversationContent(
             }
 
             if (state.plan.isNotEmpty()) {
+                if (!state.working && state.activeQuestion == null) {
+                    androidx.compose.runtime.key(state.workspaceId) { FocusPlan(state) }
+                }
                 PlanCard(
                     steps = state.plan,
                     expanded = planExpanded,

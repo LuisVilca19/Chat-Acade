@@ -1,5 +1,7 @@
 package com.example.aulavirtualr.ui.navigation
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
@@ -56,7 +58,7 @@ private const val ROUTE_COURSE = "course"
 private const val ROUTE_ACTIVITY = "activity"
 
 private val bottomItems = listOf(
-    BottomItem(ROUTE_HOME, "Inicio", Icons.Outlined.Home),
+    BottomItem(ROUTE_HOME, "Aula", Icons.Outlined.Home),
     BottomItem(ROUTE_SPACES, "Espacios", Icons.Outlined.SpaceDashboard),
     BottomItem(ROUTE_ASSISTANT, "Asistente", Icons.Outlined.AutoAwesome, emphasized = true),
     BottomItem(ROUTE_SETTINGS, "Ajustes", Icons.Outlined.Settings)
@@ -104,13 +106,19 @@ fun AppNavigation(
     fun navigateToTab(route: String) {
         if (navController.currentDestination?.route == route) return
         navController.navigate(route) {
-            popUpTo(ROUTE_HOME) {
+            popUpTo(ROUTE_ASSISTANT) {
                 inclusive = false
                 saveState = true
             }
             launchSingleTop = true
             restoreState = true
         }
+    }
+
+    val requested = remember { mutableStateOf<Activity?>(null) }
+    fun planTask(task: Activity) {
+        requested.value = task
+        navigateToTab(ROUTE_ASSISTANT)
     }
 
     fun openActivity(activity: Activity) {
@@ -150,13 +158,22 @@ fun AppNavigation(
         NavHost(
             navController = navController,
             startDestination = ROUTE_SPLASH,
+            enterTransition = {
+                val from = bottomItems.indexOfFirst { it.route == initialState.destination.route }
+                val to = bottomItems.indexOfFirst { it.route == targetState.destination.route }
+                val direction = if (to >= 0 && from > to) -1 else 1
+                fadeIn(tween(210)) + slideInHorizontally(tween(260)) { direction * it / 9 }
+            },
+            exitTransition = { fadeOut(tween(130)) },
+            popEnterTransition = { fadeIn(tween(200)) + slideInHorizontally(tween(230)) { -it / 12 } },
+            popExitTransition = { fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { it / 8 } },
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(ROUTE_SPLASH) {
                 SplashScreen(
                     onFinished = {
                         val target = if (RepositoryProvider.isLoggedIn()) {
-                            ROUTE_HOME
+                            ROUTE_ASSISTANT
                         } else {
                             ROUTE_LOGIN
                         }
@@ -170,12 +187,12 @@ fun AppNavigation(
             composable(ROUTE_LOGIN) {
                 LoginScreen(
                     onLoginSuccess = {
-                        navController.navigate(ROUTE_HOME) {
+                        navController.navigate(ROUTE_ASSISTANT) {
                             popUpTo(ROUTE_LOGIN) { inclusive = true }
                         }
                     },
                     onDemoClick = {
-                        navController.navigate(ROUTE_HOME) {
+                        navController.navigate(ROUTE_ASSISTANT) {
                             popUpTo(ROUTE_LOGIN) { inclusive = true }
                         }
                     }
@@ -184,6 +201,7 @@ fun AppNavigation(
 
             composable(ROUTE_HOME) {
                 HomeScreen(
+                    onPlanTask = ::planTask,
                     onCourseClick = { courseId ->
                         navController.navigate("$ROUTE_COURSE/$courseId")
                     },
@@ -204,6 +222,7 @@ fun AppNavigation(
 
             composable(ROUTE_SPACES) {
                 SpacesScreen(
+                    onPlanTask = ::planTask,
                     onActivityClick = { activity -> openActivity(activity) },
                     onOpenAssistant = { navigateToTab(ROUTE_ASSISTANT) }
                 )
@@ -211,6 +230,8 @@ fun AppNavigation(
 
             composable(ROUTE_ASSISTANT) {
                 AssistantScreen(
+                    requestedTask = requested.value,
+                    onConsumed = { requested.value = null },
                     onOpenSpaces = { navigateToTab(ROUTE_SPACES) },
                     onOpenTask = { activity -> openActivity(activity) }
                 )

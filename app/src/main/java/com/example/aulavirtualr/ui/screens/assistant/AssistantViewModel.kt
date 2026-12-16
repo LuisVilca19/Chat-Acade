@@ -185,8 +185,17 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             }
             return
         }
+        resumeTask(activity, course)
+    }
+
+    fun resumeTask(activity: Activity, course: Course?) {
+        if (transient.value.working) {
+            notices.tryEmit("Espera a que termine la operación actual.")
+            return
+        }
         viewModelScope.launch {
             val existing = repository.findWorkspaceForTask(activity.id)
+                ?.takeIf { it.taskCourseId == activity.courseId }
             val id = existing?.id ?: repository.createWorkspace(
                 spec = defaultSpec(activity, course),
                 task = contextOf(activity, course)
@@ -722,6 +731,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         )
 
         repository.saveSpec(workspaceId, spec)
+        FocusStore(getApplication<Application>(), workspaceId).update(result.requirements, result.risks)
         repository.replacePlan(
             workspaceId,
             buildPlan(workspaceId, hasQuestions = result.questions.isNotEmpty())

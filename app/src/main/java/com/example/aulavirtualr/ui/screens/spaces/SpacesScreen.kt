@@ -1,5 +1,6 @@
 package com.example.aulavirtualr.ui.screens.spaces
 
+import com.example.aulavirtualr.ui.screens.assistant.taskStage
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +60,7 @@ private enum class SpaceFilter(val label: String) {
 
 @Composable
 fun SpacesScreen(
+    onPlanTask: (Activity) -> Unit,
     onActivityClick: (Activity) -> Unit,
     onOpenAssistant: () -> Unit
 ) {
@@ -168,6 +170,7 @@ fun SpacesScreen(
                     SpaceRow(
                         activity = activity,
                         courseLabel = courseLabels[activity.courseId],
+                        onPlan = { onPlanTask(activity) },
                         onClick = { onActivityClick(activity) }
                     )
                 }
@@ -192,6 +195,7 @@ fun SpacesScreen(
 
 @Composable
 private fun SpaceRow(
+    onPlan: () -> Unit,
     activity: Activity,
     courseLabel: String?,
     onClick: () -> Unit
@@ -249,10 +253,11 @@ private fun SpaceRow(
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
+                    modifier = Modifier.clickable(onClick = onPlan).padding(10.dp),
                     text = if (activity.status == ActivityStatus.COMPLETO) {
                         "Completado"
                     } else {
-                        "Sin plan"
+                        taskStage(activity) + "  →"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (activity.status == ActivityStatus.COMPLETO) {

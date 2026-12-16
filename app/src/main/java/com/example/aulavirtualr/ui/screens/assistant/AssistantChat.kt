@@ -382,7 +382,7 @@ fun PlanCard(
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Plan del trabajo",
+                        text = "Preparación del documento",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -439,7 +439,7 @@ fun PlanCard(
                         modifier = Modifier.size(17.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("Desarrollar el informe")
+                    Text("Crear borrador del informe")
                 }
             }
 
