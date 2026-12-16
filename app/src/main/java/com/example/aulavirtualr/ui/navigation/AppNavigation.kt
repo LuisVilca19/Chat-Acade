@@ -8,7 +8,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import android.net.Uri
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -29,7 +29,7 @@ import com.example.aulavirtualr.ui.screens.settings.SettingsScreen
 import com.example.aulavirtualr.ui.screens.spaces.SpacesScreen
 import com.example.aulavirtualr.ui.screens.splash.SplashScreen
 import com.example.aulavirtualr.ui.screens.tasks.TasksScreen
-import kotlinx.coroutines.launch
+import java.time.LocalDateTime
 
 private const val ROUTE_SPLASH = "splash"
 private const val ROUTE_LOGIN = "login"
@@ -50,7 +50,6 @@ fun AppNavigation(
     onThemeModeChange: (String) -> Unit
 ) {
     val navController = rememberNavController()
-    val scope = rememberCoroutineScope()
 
     fun openScreen(route: String) {
         if (navController.currentDestination?.route == route) return
@@ -64,26 +63,17 @@ fun AppNavigation(
         openScreen(ROUTE_ASSISTANT)
     }
 
+    fun showDetail(courseId: String, id: Int, title: String = "", due: LocalDateTime? = null) {
+        // El primer toque cambia el destino antes de consultar SIGEUN.
+        if (navController.currentDestination?.route?.startsWith("$ROUTE_ACTIVITY/") == true) return
+        val route = "$ROUTE_ACTIVITY/" + Uri.encode(courseId) + "/$id?title=" +
+            Uri.encode(title) + "&due=" + Uri.encode(due?.toString().orEmpty())
+        navController.navigate(route) { launchSingleTop = true }
+    }
+
     fun openActivity(activity: Activity) {
-        if (activity.weekId > 0) {
-            navController.navigate("$ROUTE_ACTIVITY/${activity.courseId}/${activity.id}")
-            return
-        }
-
-        val dueDate = activity.dueDate ?: return
-        scope.launch {
-            val resolved = runCatching {
-                RepositoryProvider.repository.resolveActivityId(
-                    courseId = activity.courseId,
-                    title = activity.title,
-                    dueDate = dueDate
-                )
-            }.getOrNull()
-
-            if (resolved != null) {
-                navController.navigate("$ROUTE_ACTIVITY/${activity.courseId}/$resolved")
-            }
-        }
+        showDetail(activity.courseId, activity.id, activity.title,
+            activity.dueDate.takeIf { activity.weekId <= 0 })
     }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { innerPadding ->
@@ -189,8 +179,8 @@ fun AppNavigation(
             composable(ROUTE_CALENDAR) {
                 CalendarScreen(
                     onBack = { navController.popBackStack() },
-                    onEventClick = { courseId, activityId ->
-                        navController.navigate("$ROUTE_ACTIVITY/$courseId/$activityId")
+                    onEventClick = { event ->
+                        showDetail(event.courseId, event.activityId, event.title, event.dueDate)
                     }
                 )
             }
@@ -231,16 +221,18 @@ fun AppNavigation(
                     courseId = courseId,
                     onBack = { navController.popBackStack() },
                     onActivityClick = { activityId ->
-                        navController.navigate("$ROUTE_ACTIVITY/$courseId/$activityId")
+                        showDetail(courseId, activityId)
                     }
                 )
             }
 
             composable(
-                route = "$ROUTE_ACTIVITY/{courseId}/{activityId}",
+                route = "$ROUTE_ACTIVITY/{courseId}/{activityId}?title={title}&due={due}",
                 arguments = listOf(
                     navArgument("courseId") { type = NavType.StringType },
-                    navArgument("activityId") { type = NavType.IntType }
+                    navArgument("activityId") { type = NavType.IntType },
+                    navArgument("title") { defaultValue = "" },
+                    navArgument("due") { defaultValue = "" }
                 )
             ) { entry ->
                 val courseId = entry.arguments?.getString("courseId").orEmpty()
@@ -248,7 +240,9 @@ fun AppNavigation(
                 ActivityScreen(
                     courseId = courseId,
                     activityId = activityId,
-                    onBack = { navController.popBackStack() }
+                    previewTitle = entry.arguments?.getString("title").orEmpty(),
+                    resolveDue = entry.arguments?.getString("due").orEmpty(),
+                    onBack = { if (navController.currentBackStackEntry == entry) navController.popBackStack() }
                 )
             }
         }

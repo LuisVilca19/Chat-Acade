@@ -4,7 +4,6 @@ import com.example.aulavirtualr.ui.navigation.AulaBackButton
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,7 +32,6 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +43,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,7 +67,6 @@ import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.launch
 
 private val spanishLocale = Locale.forLanguageTag("es-PE")
 private val monthFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", spanishLocale)
@@ -78,15 +74,13 @@ private val dayFormatter = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", spani
 private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", spanishLocale)
 
 @Composable
-fun CalendarScreen(onBack: () -> Unit, onEventClick: (String, Int) -> Unit) {
+fun CalendarScreen(onBack: () -> Unit, onEventClick: (CalendarEvent) -> Unit) {
     val dashboard by RepositoryProvider.dashboard.state.collectAsState()
     var monthKey by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var selectedDateKey by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     val month = runCatching { YearMonth.parse(monthKey) }.getOrDefault(YearMonth.now())
     val selectedDate = runCatching { LocalDate.parse(selectedDateKey) }
         .getOrDefault(LocalDate.now())
-    var resolvingEvent by remember { mutableStateOf<CalendarEvent?>(null) }
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         RepositoryProvider.dashboard.refresh()
@@ -96,7 +90,6 @@ fun CalendarScreen(onBack: () -> Unit, onEventClick: (String, Int) -> Unit) {
     val loading = dashboard.loading
     val error = dashboard.error
 
-    val context = LocalContext.current
     val checking = dashboard.activitiesLoading || dashboard.syncingStatuses
     val eventsByDate = remember(events) { events.groupBy { it.dueDate.toLocalDate() } }
     val nextDate = remember(eventsByDate, selectedDate) {
@@ -233,27 +226,7 @@ fun CalendarScreen(onBack: () -> Unit, onEventClick: (String, Int) -> Unit) {
                 items(selectedEvents) { event ->
                     CalendarEventCard(
                         event = event,
-                        resolving = resolvingEvent == event,
-                        onClick = {
-                            if (resolvingEvent == null) {
-                                scope.launch {
-                                    resolvingEvent = event
-                                    val activityId = runCatching {
-                                        RepositoryProvider.repository.resolveActivityId(
-                                            courseId = event.courseId,
-                                            title = event.title,
-                                            dueDate = event.dueDate
-                                        )
-                                    }.getOrNull()
-                                    resolvingEvent = null
-                                    if (activityId != null) {
-                                        onEventClick(event.courseId, activityId)
-                                    } else {
-                                        android.widget.Toast.makeText(context, "No se pudo abrir la actividad. Vuelve a intentarlo.", android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                        }
+                        onClick = { onEventClick(event) }
                     )
                 }
             }
@@ -409,7 +382,6 @@ private fun LegendItem(color: Color, label: String) {
 @Composable
 private fun CalendarEventCard(
     event: CalendarEvent,
-    resolving: Boolean,
     onClick: () -> Unit
 ) {
     Card(
@@ -470,19 +442,11 @@ private fun CalendarEventCard(
             }
 
             Spacer(Modifier.width(8.dp))
-            if (resolving) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

@@ -90,6 +90,8 @@ import java.util.Locale
 fun ActivityScreen(
     courseId: String,
     activityId: Int,
+    previewTitle: String,
+    resolveDue: String,
     onBack: () -> Unit
 ) {
     val repository = RepositoryProvider.repository
@@ -439,11 +441,21 @@ fun ActivityScreen(
         }
     }
 
-    LaunchedEffect(courseId, activityId) {
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(courseId, activityId, previewTitle, resolveDue, attempt) {
         loading = true
         error = null
         try {
-            val loaded = repository.getActivityDetail(courseId, activityId)
+            // Los identificadores del calendario pueden diferir de los del curso.
+            val resolved = if (resolveDue.isNotBlank()) {
+                repository.resolveActivityId(courseId, previewTitle, java.time.LocalDateTime.parse(resolveDue))
+            } else activityId
+            if (resolved == null) {
+                error = "No se encontró la actividad en el curso. Inténtalo de nuevo."
+                return@LaunchedEffect
+            }
+            val loaded = repository.getActivityDetail(courseId, resolved)
+            if (loaded == null) error = "La actividad no está disponible en este momento."
             detail = loaded
             loaded?.activity?.let { activity ->
                 RepositoryProvider.dashboard.updateActivityStatus(
@@ -454,8 +466,10 @@ fun ActivityScreen(
                     dueDate = activity.dueDate
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (exception: Exception) {
-            error = exception.message ?: "No se pudo cargar la actividad."
+            error = "Comprueba tu conexión y vuelve a intentarlo."
         } finally {
             loading = false
         }
@@ -499,7 +513,17 @@ fun ActivityScreen(
                         .padding(padding),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        if (previewTitle.isNotBlank()) {
+                            Text(previewTitle, style = MaterialTheme.typography.titleMedium)
+                        }
+                        CircularProgressIndicator()
+                        Text("Cargando actividad…", style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
 
@@ -510,11 +534,14 @@ fun ActivityScreen(
                         .padding(padding),
                     contentAlignment = Alignment.Center
                 ) {
-                    EmptyState(
-                        icon = Icons.Outlined.Warning,
-                        title = "No se pudo cargar la actividad",
-                        message = error
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        EmptyState(
+                            icon = Icons.Outlined.Warning,
+                            title = "No se pudo cargar la actividad",
+                            message = error
+                        )
+                        TextButton(onClick = { attempt++ }) { Text("Reintentar") }
+                    }
                 }
             }
 
