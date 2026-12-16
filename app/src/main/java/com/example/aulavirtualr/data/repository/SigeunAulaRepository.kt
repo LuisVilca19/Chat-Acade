@@ -58,7 +58,7 @@ class SigeunAulaRepository(
     private var repositoryFilesCachedAt = 0L
     private val themesCache = mutableMapOf<String, ThemesResponse>()
     private val weeksCache = mutableMapOf<String, List<Week>>()
-    private val activitiesCache = mutableMapOf<Pair<String, Int>, List<Activity>>()
+    private val activitiesCache = ConcurrentHashMap<Pair<String, Int>, List<Activity>>()
     private val participantsCache = mutableMapOf<String, List<Participant>>()
     private val gradesCache = mutableMapOf<String, List<ActivityGrade>>()
     private val attendanceCache = mutableMapOf<String, AttendanceSummary>()
@@ -344,14 +344,14 @@ class SigeunAulaRepository(
         clearCaches()
     }
 
-    override suspend fun getCalendarEvents(): List<CalendarEvent> {
+    override suspend fun getCalendarEvents(onCurrentMonth: (List<CalendarEvent>) -> Unit): List<CalendarEvent> {
         calendarEventsCache?.let { return it.withCachedStatuses() }
 
         val courses = getCourses()
         val persId = requirePersId()
         val period = tokenStore.period()
         val currentMonth = YearMonth.now()
-        val months = (-3L..2L).map { currentMonth.plusMonths(it) }
+        val months = listOf(0L, 1L, -1L, 2L, -2L, -3L).map { currentMonth.plusMonths(it) }
 
         val byHashed = courses.associateBy { it.id }
         val byCurric = courses.mapNotNull { course ->
@@ -402,7 +402,12 @@ class SigeunAulaRepository(
                         descriptionHtml = item.descriptionHtml.orEmpty()
                     )
                 }
+                if (month == currentMonth) {
+                    onCurrentMonth(events.distinctBy { it.activityId }.sortedBy { it.dueDate }.withCachedStatuses())
+                }
             } catch (error: SessionExpiredException) {
+                throw error
+            } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
                 lastError = error
@@ -456,7 +461,7 @@ class SigeunAulaRepository(
                 ?: tokenStore.activityStatus(key)?.let { raw ->
                     runCatching { ActivityStatus.valueOf(raw) }.getOrNull()
                 }
-            if (cached != null) {
+            if (cached != null && event.status == ActivityStatus.PENDIENTE) {
                 statusCache[event.activityId] = cached
                 event.copy(status = cached)
             } else {
@@ -700,11 +705,26 @@ class SigeunAulaRepository(
         title: String,
         dueDate: java.time.LocalDateTime
     ): Int? {
-        val weeks = getWeeks(courseId)
-        for (week in weeks) {
-            val match = getActivities(courseId, week.id).firstOrNull {
-                it.title.equals(title, ignoreCase = true) && it.dueDate == dueDate
+        fun matches(activity: Activity) =
+            activity.title.trim().equals(title.trim(), ignoreCase = true) && activity.dueDate == dueDate
+
+        activitiesCache.entries.asSequence()
+            .filter { it.key.first == courseId }
+            .flatMap { it.value.asSequence() }
+            .firstOrNull(::matches)?.let { return it.id }
+
+        val date = dueDate.toLocalDate()
+        val weeks = getWeeks(courseId).sortedBy { week ->
+            val start = week.startDate ?: return@sortedBy Long.MAX_VALUE
+            val end = week.endDate ?: start
+            when {
+                date < start -> start.toEpochDay() - date.toEpochDay()
+                date > end -> date.toEpochDay() - end.toEpochDay()
+                else -> 0L
             }
+        }
+        for (week in weeks) {
+            val match = getActivities(courseId, week.id).firstOrNull(::matches)
             if (match != null) return match.id
         }
         return null

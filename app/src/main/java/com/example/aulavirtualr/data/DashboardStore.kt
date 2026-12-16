@@ -10,6 +10,7 @@ import com.example.aulavirtualr.data.repository.AulaRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,11 +69,20 @@ class DashboardStore(
             }
             _state.update { it.copy(courses = courses) }
 
-            // Se lanzan en paralelo: el calendario pinta rápido y las semanas
-            // recientes corrigen estados y traen tareas recién publicadas.
-            val eventsDeferred = async {
-                runCatching { repository.getCalendarEvents() }
-                    .getOrDefault(emptyList())
+            // El primer mes tiene prioridad en la cola compartida de SIGEUN.
+            val eventsDeferred = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                runCatching {
+                    repository.getCalendarEvents { current ->
+                        coroutineContext.ensureActive()
+                        _state.update {
+                            if (it.calendarEvents.isNotEmpty()) it else it.copy(
+                                calendarEvents = current,
+                                activities = current.toDashboardActivities(),
+                                loading = false
+                            )
+                        }
+                    }
+                }
             }
             val recentActivitiesDeferred = async {
                 runCatching { repository.getRecentCourseActivities() }
@@ -80,7 +90,8 @@ class DashboardStore(
             }
 
             // Primero se muestran los eventos del calendario para no bloquear la pantalla.
-            val events = eventsDeferred.await()
+            val result = eventsDeferred.await()
+            val events = result.getOrNull() ?: _state.value.calendarEvents
             _state.update {
                 it.copy(
                     calendarEvents = events,
@@ -108,7 +119,7 @@ class DashboardStore(
                 activities = activities,
                 calendarEvents = mergedEvents,
                 currentWeek = currentWeek,
-                error = null
+                error = if (result.isFailure && mergedEvents.isEmpty()) "Revisa tu conexión e inténtalo de nuevo." else null
             )
 
             if (repository.shouldSyncAllStatuses()) {

@@ -29,7 +29,7 @@ interface AulaRepository {
     suspend fun getAllActivitiesForCourse(courseId: String): List<Activity>
     suspend fun getPendingActivities(): List<Activity>
     suspend fun getRecentCourseActivities(): List<Activity>
-    suspend fun getCalendarEvents(): List<CalendarEvent>
+    suspend fun getCalendarEvents(onCurrentMonth: (List<CalendarEvent>) -> Unit = {}): List<CalendarEvent>
     fun shouldSyncAllStatuses(): Boolean
     fun markAllStatusesSynced()
     fun invalidateCache()

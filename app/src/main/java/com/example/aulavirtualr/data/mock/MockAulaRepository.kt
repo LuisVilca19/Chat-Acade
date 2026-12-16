@@ -87,7 +87,7 @@ class MockAulaRepository : AulaRepository {
 
     override fun invalidateCache() = Unit
 
-    override suspend fun getCalendarEvents(): List<CalendarEvent> {
+    override suspend fun getCalendarEvents(onCurrentMonth: (List<CalendarEvent>) -> Unit): List<CalendarEvent> {
         delay(200)
         val courses = MockData.courses.associateBy { it.id }
         return MockData.activities

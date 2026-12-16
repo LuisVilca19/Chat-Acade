@@ -1,5 +1,9 @@
 package com.example.aulavirtualr.ui.screens.calendar
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,7 +95,12 @@ fun CalendarScreen(onEventClick: (String, Int) -> Unit) {
     val loading = dashboard.loading
     val error = dashboard.error
 
-    val eventsByDate = events.groupBy { it.dueDate.toLocalDate() }
+    val context = LocalContext.current
+    val checking = dashboard.activitiesLoading || dashboard.syncingStatuses
+    val eventsByDate = remember(events) { events.groupBy { it.dueDate.toLocalDate() } }
+    val nextDate = remember(eventsByDate, selectedDate) {
+        eventsByDate.keys.filter { it > selectedDate }.minOrNull()
+    }
     val selectedEvents = eventsByDate[selectedDate].orEmpty().sortedBy { it.dueDate }
 
     fun moveMonth(delta: Long) {
@@ -149,15 +158,15 @@ fun CalendarScreen(onEventClick: (String, Int) -> Unit) {
             }
         }
 
-        if (loading && events.isEmpty()) {
+        if (loading || checking) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.onBackground)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        if (loading) "Cargando el mes…" else "Verificando entregas con SIGEUN…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
             }
         }
@@ -169,6 +178,7 @@ fun CalendarScreen(onEventClick: (String, Int) -> Unit) {
                     title = "No se pudo cargar el calendario",
                     message = error
                 )
+                TextButton(onClick = { RepositoryProvider.dashboard.refresh(force = true) }) { Text("Reintentar") }
             }
         }
 
@@ -199,10 +209,23 @@ fun CalendarScreen(onEventClick: (String, Int) -> Unit) {
             if (selectedEvents.isEmpty()) {
                 item {
                     Text(
-                        text = "Sin entregas este día.",
+                        text = when {
+                            loading || dashboard.activitiesLoading -> "Buscando actividades para este día…"
+                            month < YearMonth.now().minusMonths(3) || month > YearMonth.now().plusMonths(2) ->
+                                "Este mes está fuera del periodo consultado."
+                            else -> "Sin actividades registradas para este día."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                if (nextDate != null) item {
+                    TextButton(onClick = {
+                        monthKey = YearMonth.from(nextDate).toString()
+                        selectedDateKey = nextDate.toString()
+                    }) {
+                        Text("Siguiente fecha con actividades · " + nextDate.format(DateTimeFormatter.ofPattern("d MMM", spanishLocale)))
+                    }
                 }
             } else {
                 items(selectedEvents) { event ->
@@ -223,6 +246,8 @@ fun CalendarScreen(onEventClick: (String, Int) -> Unit) {
                                     resolvingEvent = null
                                     if (activityId != null) {
                                         onEventClick(event.courseId, activityId)
+                                    } else {
+                                        android.widget.Toast.makeText(context, "No se pudo abrir la actividad. Vuelve a intentarlo.", android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
@@ -303,14 +328,14 @@ private fun DayCell(
         .clip(shape)
         .clickable(onClick = onClick)
 
-    val decorated = when {
-        selected -> base.background(Color.White)
-        today -> base.border(1.dp, MaterialTheme.colorScheme.onSurface, shape)
-        else -> base
-    }
+    val fill by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        animationSpec = tween(140), label = "Día seleccionado"
+    )
+    val decorated = if (today && !selected) base.border(1.dp, MaterialTheme.colorScheme.onSurface, shape) else base
 
     Box(
-        modifier = decorated,
+        modifier = decorated.background(fill),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -321,7 +346,7 @@ private fun DayCell(
                 text = date.dayOfMonth.toString(),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (selected || today) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selected) Color.Black else MaterialTheme.colorScheme.onSurface
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -339,7 +364,7 @@ private fun DayCell(
                     Text(
                         text = "+",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -460,22 +485,20 @@ private fun CalendarEventCard(
     }
 }
 
-private fun eventDotColor(event: CalendarEvent): Color {
-    val now = LocalDateTime.now()
-    return when {
-        event.status == ActivityStatus.COMPLETO -> AulaGreen
-        event.dueDate.isBefore(now) -> AulaRed
-        event.type == ActivityType.EXAMEN -> AulaBlue
-        else -> AulaAmber
-    }
+internal enum class CalendarStatus(val label: String, val color: Color) {
+    SUBMITTED("Entregado", AulaGreen),
+    OVERDUE("Vencido", AulaRed),
+    EXAM("Examen pendiente", AulaBlue),
+    PENDING("Pendiente", AulaAmber)
 }
 
-private fun eventStatusLabel(event: CalendarEvent): String {
-    val now = LocalDateTime.now()
-    return when {
-        event.status == ActivityStatus.COMPLETO -> "Entregado"
-        event.dueDate.isBefore(now) -> "Vencida"
-        event.type == ActivityType.EXAMEN -> "Examen pendiente"
-        else -> "Pendiente"
-    }
+internal fun calendarStatus(event: CalendarEvent, now: LocalDateTime): CalendarStatus = when {
+    event.status == ActivityStatus.COMPLETO -> CalendarStatus.SUBMITTED
+    event.status == ActivityStatus.VENCIDO || !event.dueDate.isAfter(now) -> CalendarStatus.OVERDUE
+    event.type == ActivityType.EXAMEN -> CalendarStatus.EXAM
+    else -> CalendarStatus.PENDING
 }
+
+private fun eventDotColor(event: CalendarEvent) = calendarStatus(event, LocalDateTime.now()).color
+
+private fun eventStatusLabel(event: CalendarEvent) = calendarStatus(event, LocalDateTime.now()).label
