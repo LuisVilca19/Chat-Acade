@@ -9,7 +9,7 @@
 
 ## Actualización — 15 de diciembre de 2026, 23:10
 
-**Rama:** `codex/trazo-enfoque` · `main` intacta en `84b1b09` · trabajo Local First commiteado y publicado en la rama.
+**Rama:** `trazo-enfoque` · `main` en `f2fc1ec` (solo README público) · trabajo Local First commiteado y publicado en `trazo-enfoque`.
 
 - **Optimización Local First** (fases 1–5 del `PLAN.md`): Room v1→v2 con `academic_cache` y migración, TTL por tipo de dato, separación por cuenta/periodo, deduplicación de solicitudes (`SharedReads`), cola con prioridades y 350 ms (`RequestGate`), invalidación por generación, esqueletos de carga progresiva en la primera visita a tarea, refresco independiente de recursos, modo sin conexión con aviso de antigüedad, pull-to-refresh y verificación de entregas antes de operar.
 - **Correcciones de esta ronda:** error de compilación en `ActivityScreen.confirmRemove` (variable `verified` duplicada, renombrada a `snapshot`) y detección de conectividad en `RepositoryProvider` (callbacks `onAvailable`/`onCapabilitiesChanged`/`onLost` + estado inicial, porque el modo avión no actualizaba el aviso offline).

@@ -1,7 +1,7 @@
 # Trazo — Caché local, sincronización y rendimiento
 
 **Fecha:** 15 de diciembre de 2026  
-**Rama:** `codex/trazo-enfoque` (`main` se mantiene intacta en `84b1b09`)  
+**Rama:** `trazo-enfoque` (`main` contiene la base pública del proyecto)  
 **Alcance:** arquitectura Local First para la app Android (`app/`). El servidor de IA (`server/`) no se modificó.
 
 ---
