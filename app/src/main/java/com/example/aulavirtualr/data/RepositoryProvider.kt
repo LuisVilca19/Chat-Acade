@@ -20,13 +20,13 @@ object RepositoryProvider {
 
     private lateinit var tokenStore: TokenStore
     private lateinit var sigeunRepository: AulaRepository
-    private lateinit var mockRepository: AulaRepository
+    private val mockRepository: AulaRepository = MockAulaRepository()
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     lateinit var dashboard: DashboardStore
         private set
 
-    var repository: AulaRepository = MockAulaRepository()
+    var repository: AulaRepository = mockRepository
         private set
 
     private lateinit var database: TrazoDatabase
