@@ -107,12 +107,9 @@ fun AppNavigation(
     fun navigateToTab(route: String) {
         if (navController.currentDestination?.route == route) return
         navController.navigate(route) {
-            popUpTo(ROUTE_ASSISTANT) {
-                inclusive = false
-                saveState = true
-            }
+            // Las pestañas abren su raíz. Restaurar toda la pila reabría la última tarea.
+            popUpTo(ROUTE_ASSISTANT) { inclusive = false }
             launchSingleTop = true
-            restoreState = true
         }
     }
 
@@ -217,7 +214,9 @@ fun AppNavigation(
                     },
                     onOpenSpaces = { navigateToTab(ROUTE_SPACES) },
                     onOpenAssistant = { navigateToTab(ROUTE_ASSISTANT) },
-                    onOpenCalendar = { navigateToTab(ROUTE_CALENDAR) }
+                    onOpenCalendar = {
+                        navController.navigate(ROUTE_CALENDAR) { launchSingleTop = true }
+                    }
                 )
             }
 
