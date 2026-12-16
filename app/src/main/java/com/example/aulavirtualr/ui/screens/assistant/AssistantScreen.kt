@@ -36,7 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -90,6 +90,7 @@ private enum class WorkspacePanel { NONE, THREADS, SPEC }
 @Composable
 fun AssistantScreen(
     onOpenAula: () -> Unit,
+    onOpenCalendar: () -> Unit,
     requestedTask: Activity?,
     onConsumed: () -> Unit,
     onOpenSpaces: () -> Unit,
@@ -216,6 +217,7 @@ fun AssistantScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             AssistantTopBar(
                 onOpenAula = onOpenAula,
+                onOpenCalendar = onOpenCalendar,
                 onOpenThreads = {
                     panel = if (panel == WorkspacePanel.THREADS) {
                         WorkspacePanel.NONE
@@ -514,6 +516,7 @@ fun AssistantScreen(
 @Composable
 private fun AssistantTopBar(
     onOpenAula: () -> Unit,
+    onOpenCalendar: () -> Unit,
     onOpenThreads: () -> Unit,
     onOpenSpec: () -> Unit
 ) {
@@ -523,16 +526,16 @@ private fun AssistantTopBar(
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onOpenThreads) {
-            Icon(Icons.Outlined.Menu, contentDescription = "Hilos")
-        }
         Box(Modifier.weight(1f)) {
             ModeSelector(assistant = true, onSwitch = onOpenAula)
+        }
+        IconButton(onClick = onOpenCalendar) {
+            Icon(Icons.Outlined.CalendarMonth, contentDescription = "Calendario")
         }
         IconButton(onClick = onOpenSpec) {
             Icon(
                 imageVector = Icons.Outlined.Tune,
-                contentDescription = "Ficha del trabajo",
+                contentDescription = "Ajustes",
                 tint = MaterialTheme.colorScheme.primary
             )
         }
