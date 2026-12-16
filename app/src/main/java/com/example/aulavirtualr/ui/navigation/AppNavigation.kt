@@ -3,26 +3,13 @@ package com.example.aulavirtualr.ui.navigation
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Assignment
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SpaceDashboard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -57,66 +44,24 @@ private const val ROUTE_RESOURCES = "resources"
 private const val ROUTE_COURSE = "course"
 private const val ROUTE_ACTIVITY = "activity"
 
-private val bottomItems = listOf(
-    BottomItem(ROUTE_HOME, "Aula", Icons.Outlined.Home),
-    BottomItem(ROUTE_SPACES, "Espacios", Icons.Outlined.SpaceDashboard),
-    BottomItem(ROUTE_ASSISTANT, "Asistente", Icons.Outlined.AutoAwesome, emphasized = true),
-    BottomItem(ROUTE_SETTINGS, "Ajustes", Icons.Outlined.Settings)
-)
-
 @Composable
 fun AppNavigation(
     themeMode: String,
     onThemeModeChange: (String) -> Unit
 ) {
     val navController = rememberNavController()
-    var currentRoute by remember {
-        mutableStateOf(navController.currentDestination?.route)
-    }
-
-    DisposableEffect(navController) {
-        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
-            currentRoute = destination.route
-        }
-        navController.addOnDestinationChangedListener(listener)
-        onDispose {
-            navController.removeOnDestinationChangedListener(listener)
-        }
-    }
-
-    val dashboard by RepositoryProvider.dashboard.state.collectAsState()
-    val showBottomBar = currentRoute != null &&
-        currentRoute != ROUTE_SPLASH &&
-        currentRoute != ROUTE_LOGIN &&
-        currentRoute != ROUTE_ASSISTANT &&
-        !(currentRoute == ROUTE_HOME &&
-            dashboard.loading &&
-            dashboard.courses.isEmpty())
-    val dockRoute = when {
-        currentRoute?.startsWith("$ROUTE_COURSE/") == true ||
-            currentRoute?.startsWith("$ROUTE_ACTIVITY/") == true ||
-            currentRoute == ROUTE_COURSES ||
-            currentRoute == ROUTE_TASKS ||
-            currentRoute == ROUTE_CALENDAR ||
-            currentRoute == ROUTE_RESOURCES -> ROUTE_HOME
-        else -> currentRoute
-    }
-
     val scope = rememberCoroutineScope()
 
-    fun navigateToTab(route: String) {
+    fun openScreen(route: String) {
         if (navController.currentDestination?.route == route) return
-        navController.navigate(route) {
-            // Las pestañas abren su raíz. Restaurar toda la pila reabría la última tarea.
-            popUpTo(ROUTE_ASSISTANT) { inclusive = false }
-            launchSingleTop = true
-        }
+        if (route == ROUTE_ASSISTANT && navController.popBackStack(ROUTE_ASSISTANT, false)) return
+        navController.navigate(route) { launchSingleTop = true }
     }
 
     val requested = remember { mutableStateOf<Activity?>(null) }
     fun planTask(task: Activity) {
         requested.value = task
-        navigateToTab(ROUTE_ASSISTANT)
+        openScreen(ROUTE_ASSISTANT)
     }
 
     fun openActivity(activity: Activity) {
@@ -141,26 +86,12 @@ fun AppNavigation(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            if (showBottomBar) {
-                AulaDock(
-                    items = bottomItems,
-                    currentRoute = dockRoute,
-                    onSelect = ::navigateToTab
-                )
-            }
-        }
-    ) { innerPadding ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { innerPadding ->
         NavHost(
             navController = navController,
             startDestination = ROUTE_SPLASH,
             enterTransition = {
-                val from = bottomItems.indexOfFirst { it.route == initialState.destination.route }
-                val to = bottomItems.indexOfFirst { it.route == targetState.destination.route }
-                val direction = if (to >= 0 && from > to) -1 else 1
-                fadeIn(tween(210)) + slideInHorizontally(tween(260)) { direction * it / 9 }
+                fadeIn(tween(210)) + slideInHorizontally(tween(260)) { it / 9 }
             },
             exitTransition = { fadeOut(tween(130)) },
             popEnterTransition = { fadeIn(tween(200)) + slideInHorizontally(tween(230)) { -it / 12 } },
@@ -204,16 +135,16 @@ fun AppNavigation(
                         navController.navigate("$ROUTE_COURSE/$courseId")
                     },
                     onTaskClick = { activity -> openActivity(activity) },
-                    onSeeAllTasks = { navigateToTab(ROUTE_TASKS) },
-                    onSeeAllCourses = { navigateToTab(ROUTE_COURSES) },
-                    onSettingsClick = { navigateToTab(ROUTE_SETTINGS) },
+                    onSeeAllTasks = { openScreen(ROUTE_TASKS) },
+                    onSeeAllCourses = { openScreen(ROUTE_COURSES) },
+                    onSettingsClick = { openScreen(ROUTE_SETTINGS) },
                     onResourcesClick = {
                         navController.navigate(ROUTE_RESOURCES) {
                             launchSingleTop = true
                         }
                     },
-                    onOpenSpaces = { navigateToTab(ROUTE_SPACES) },
-                    onOpenAssistant = { navigateToTab(ROUTE_ASSISTANT) },
+                    onOpenSpaces = { openScreen(ROUTE_SPACES) },
+                    onOpenAssistant = { openScreen(ROUTE_ASSISTANT) },
                     onOpenCalendar = {
                         navController.navigate(ROUTE_CALENDAR) { launchSingleTop = true }
                     }
@@ -222,24 +153,26 @@ fun AppNavigation(
 
             composable(ROUTE_SPACES) {
                 SpacesScreen(
+                    onBack = { navController.popBackStack() },
                     onPlanTask = ::planTask,
                     onActivityClick = { activity -> openActivity(activity) },
-                    onOpenAssistant = { navigateToTab(ROUTE_ASSISTANT) }
+                    onOpenAssistant = { openScreen(ROUTE_ASSISTANT) }
                 )
             }
 
             composable(ROUTE_ASSISTANT) {
                 AssistantScreen(
-                    onOpenAula = { navigateToTab(ROUTE_HOME) },
+                    onOpenAula = { openScreen(ROUTE_HOME) },
                     requestedTask = requested.value,
                     onConsumed = { requested.value = null },
-                    onOpenSpaces = { navigateToTab(ROUTE_SPACES) },
+                    onOpenSpaces = { openScreen(ROUTE_SPACES) },
                     onOpenTask = { activity -> openActivity(activity) }
                 )
             }
 
             composable(ROUTE_COURSES) {
                 CoursesScreen(
+                    onBack = { navController.popBackStack() },
                     onCourseClick = { courseId ->
                         navController.navigate("$ROUTE_COURSE/$courseId")
                     }
@@ -248,12 +181,14 @@ fun AppNavigation(
 
             composable(ROUTE_TASKS) {
                 TasksScreen(
+                    onBack = { navController.popBackStack() },
                     onActivityClick = { activity -> openActivity(activity) }
                 )
             }
 
             composable(ROUTE_CALENDAR) {
                 CalendarScreen(
+                    onBack = { navController.popBackStack() },
                     onEventClick = { courseId, activityId ->
                         navController.navigate("$ROUTE_ACTIVITY/$courseId/$activityId")
                     }
@@ -262,6 +197,7 @@ fun AppNavigation(
 
             composable(ROUTE_SETTINGS) {
                 SettingsScreen(
+                    onBack = { navController.popBackStack() },
                     themeMode = themeMode,
                     onThemeModeChange = onThemeModeChange,
                     onLogout = {

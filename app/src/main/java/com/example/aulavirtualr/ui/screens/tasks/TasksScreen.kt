@@ -1,5 +1,6 @@
 package com.example.aulavirtualr.ui.screens.tasks
 
+import com.example.aulavirtualr.ui.navigation.AulaBackButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +36,7 @@ import com.example.aulavirtualr.ui.components.TaskRow
 import java.time.LocalDateTime
 
 @Composable
-fun TasksScreen(onActivityClick: (Activity) -> Unit) {
+fun TasksScreen(onBack: () -> Unit, onActivityClick: (Activity) -> Unit) {
     val dashboard by RepositoryProvider.dashboard.state.collectAsState()
 
     LaunchedEffect(Unit) {
@@ -68,12 +69,15 @@ fun TasksScreen(onActivityClick: (Activity) -> Unit) {
     ) {
         item {
             Column(modifier = Modifier.padding(bottom = 4.dp)) {
-                Text(
-                    text = "Tareas",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    AulaBackButton(onBack)
+                    Text(
+                        text = "Tareas",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
                 Text(
                     text = "${upcoming.size} pendientes · ${overdue.size} vencidas · ${completed.size} completadas",
                     style = MaterialTheme.typography.bodySmall,

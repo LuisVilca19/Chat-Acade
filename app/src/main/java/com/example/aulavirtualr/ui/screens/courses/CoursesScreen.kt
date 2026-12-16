@@ -1,5 +1,6 @@
 package com.example.aulavirtualr.ui.screens.courses
 
+import com.example.aulavirtualr.ui.navigation.AulaBackButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +30,7 @@ import com.example.aulavirtualr.ui.components.CourseCard
 import com.example.aulavirtualr.ui.components.EmptyState
 
 @Composable
-fun CoursesScreen(onCourseClick: (String) -> Unit) {
+fun CoursesScreen(onBack: () -> Unit, onCourseClick: (String) -> Unit) {
     val dashboard by RepositoryProvider.dashboard.state.collectAsState()
 
     LaunchedEffect(Unit) {
@@ -50,12 +51,15 @@ fun CoursesScreen(onCourseClick: (String) -> Unit) {
     ) {
         item {
             Column(modifier = Modifier.padding(bottom = 4.dp)) {
-                Text(
-                    text = "Mis cursos",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    AulaBackButton(onBack)
+                    Text(
+                        text = "Mis cursos",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
                 Text(
                     text = "Periodo ${RepositoryProvider.period()} · ${courses.size} cursos",
                     style = MaterialTheme.typography.bodySmall,

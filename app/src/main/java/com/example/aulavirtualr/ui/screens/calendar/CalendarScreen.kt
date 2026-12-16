@@ -1,5 +1,6 @@
 package com.example.aulavirtualr.ui.screens.calendar
 
+import com.example.aulavirtualr.ui.navigation.AulaBackButton
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.LinearProgressIndicator
@@ -77,7 +78,7 @@ private val dayFormatter = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", spani
 private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", spanishLocale)
 
 @Composable
-fun CalendarScreen(onEventClick: (String, Int) -> Unit) {
+fun CalendarScreen(onBack: () -> Unit, onEventClick: (String, Int) -> Unit) {
     val dashboard by RepositoryProvider.dashboard.state.collectAsState()
     var monthKey by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var selectedDateKey by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
@@ -126,6 +127,7 @@ fun CalendarScreen(onEventClick: (String, Int) -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                AulaBackButton(onBack)
                 Text(
                     text = month.atDay(1)
                         .format(monthFormatter)

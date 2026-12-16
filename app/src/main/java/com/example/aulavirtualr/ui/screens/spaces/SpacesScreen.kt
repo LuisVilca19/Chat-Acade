@@ -1,5 +1,6 @@
 package com.example.aulavirtualr.ui.screens.spaces
 
+import com.example.aulavirtualr.ui.navigation.AulaBackButton
 import com.example.aulavirtualr.ui.screens.assistant.taskStage
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -59,7 +60,7 @@ private enum class SpaceFilter(val label: String) {
 }
 
 @Composable
-fun SpacesScreen(
+fun SpacesScreen(onBack: () -> Unit,
     onPlanTask: (Activity) -> Unit,
     onActivityClick: (Activity) -> Unit,
     onOpenAssistant: () -> Unit
@@ -115,11 +116,14 @@ fun SpacesScreen(
         ) {
             item(key = "title") {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Espacios",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
+                    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        AulaBackButton(onBack)
+                        Text(
+                            text = "Espacios",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
                     Text(
                         text = "Tus consignas convertidas en plan de trabajo",
                         style = MaterialTheme.typography.bodyMedium,

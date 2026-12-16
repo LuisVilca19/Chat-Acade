@@ -1,5 +1,6 @@
 package com.example.aulavirtualr.ui.screens.settings
 
+import com.example.aulavirtualr.ui.navigation.AulaBackButton
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -66,7 +67,7 @@ import com.example.aulavirtualr.data.remote.ai.AiApi
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(
+fun SettingsScreen(onBack: () -> Unit,
     themeMode: String,
     onThemeModeChange: (String) -> Unit,
     onLogout: () -> Unit,
@@ -97,12 +98,15 @@ fun SettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = "Ajustes",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
+        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            AulaBackButton(onBack)
+            Text(
+                text = "Ajustes",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
 
         Card(
             modifier = Modifier.fillMaxWidth(),

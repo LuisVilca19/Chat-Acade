@@ -2,7 +2,6 @@ package com.example.aulavirtualr.ui.screens.home
 
 import com.example.aulavirtualr.ui.navigation.ModeSelector
 import com.example.aulavirtualr.ui.screens.assistant.taskStage
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,39 +24,26 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Slideshow
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,19 +61,6 @@ import com.example.aulavirtualr.ui.util.formatDueDate
 import com.example.aulavirtualr.ui.util.relativeDueLabel
 import java.time.LocalDateTime
 
-private data class PlannerTemplate(
-    val title: String,
-    val subtitle: String,
-    val icon: ImageVector
-)
-
-private val plannerTemplates = listOf(
-    PlannerTemplate("Informe", "Técnico", Icons.Outlined.Description),
-    PlannerTemplate("Laboratorio", "Práctica", Icons.Outlined.Science),
-    PlannerTemplate("Ensayo", "Argumento", Icons.Outlined.EditNote),
-    PlannerTemplate("Presentación", "Diapositivas", Icons.Outlined.Slideshow)
-)
-
 @Composable
 fun HomeScreen(
     onPlanTask: (Activity) -> Unit,
@@ -102,7 +75,6 @@ fun HomeScreen(
     onOpenCalendar: () -> Unit
 ) {
     val dashboard by RepositoryProvider.dashboard.state.collectAsState()
-    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
         RepositoryProvider.dashboard.refresh()
@@ -122,7 +94,8 @@ fun HomeScreen(
 
     val now = LocalDateTime.now()
     val pending = dashboard.activities.filter {
-        it.type == ActivityType.TAREA && it.status != ActivityStatus.COMPLETO
+        it.type == ActivityType.TAREA && it.status != ActivityStatus.COMPLETO &&
+            it.status != ActivityStatus.VENCIDO
     }
     val upcoming = pending
         .filter { it.dueDate != null && it.dueDate.isAfter(now) }
@@ -138,7 +111,7 @@ fun HomeScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, top = 14.dp, end = 20.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "header") {
             HomeHeader(
@@ -150,6 +123,23 @@ fun HomeScreen(
             )
         }
 
+        item(key = "library") {
+            LibraryLinks(onResourcesClick, onOpenSpaces)
+        }
+
+        item(key = "courses") {
+            SectionHeader("Mis cursos", "Ver todos", onSeeAllCourses)
+            if (dashboard.courses.isNotEmpty()) {
+                CourseShelf(dashboard.courses, onCourseClick)
+            } else if (!dashboard.loading && dashboard.error == null) {
+                Text("No hay cursos registrados para este periodo.", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+
+        item(key = "tasks") {
+            SectionHeader("Próximas tareas", "Ver todas", onSeeAllTasks)
+        }
+
         item(key = "hero") {
             if (nextTask != null) {
                 NextTaskHero(
@@ -158,8 +148,10 @@ fun HomeScreen(
                     onPlan = { onPlanTask(nextTask) },
                     onOpenTask = { onTaskClick(nextTask) }
                 )
-            } else {
-                PlannerHero(onOpenAssistant = onOpenAssistant)
+            } else if (dashboard.activitiesLoading) {
+                AulaLoading(message = "Buscando tareas…")
+            } else if (dashboard.error == null) {
+                Text("No hay entregas próximas.", style = MaterialTheme.typography.bodyMedium)
             }
         }
 
@@ -181,45 +173,7 @@ fun HomeScreen(
             }
         }
 
-        item(key = "spaces") {
-            SectionHeader(
-                title = "Próximas tareas",
-                action = "Ver todo",
-                onAction = onOpenSpaces
-            )
-        }
-
-        if (carouselSpaces.isEmpty()) {
-            item(key = "spaces-empty") {
-                if (dashboard.activitiesLoading) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp
-                        )
-                        Text(
-                            text = "Cargando consignas...",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else if (nextTask != null) {
-                    NewSpaceCard(onClick = onOpenAssistant)
-                } else {
-                    EmptyState(
-                        icon = Icons.Outlined.Schedule,
-                        title = "Nada pendiente",
-                        message = "Cuando tengas una consigna, aparecerá aquí para planificarla."
-                    )
-                }
-            }
-        } else {
+        if (carouselSpaces.isNotEmpty()) {
             item(key = "spaces-row") {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -232,83 +186,6 @@ fun HomeScreen(
                             onClick = { onTaskClick(activity) }
                         )
                     }
-                    item(key = "new-space") {
-                        NewSpaceCard(onClick = onOpenAssistant)
-                    }
-                }
-            }
-        }
-
-        item(key = "templates-header") {
-            SectionHeader(title = "Empezar")
-        }
-
-        item(key = "templates") {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(end = 4.dp)
-            ) {
-                items(plannerTemplates, key = { it.title }) { template ->
-                    TemplateCard(
-                        template = template,
-                        onClick = onOpenAssistant
-                    )
-                }
-            }
-        }
-
-        item(key = "quick-header") {
-            SectionHeader(title = "Acciones rápidas")
-        }
-
-        item(key = "quick-actions") {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickAction(
-                    icon = Icons.Outlined.PhotoCamera,
-                    label = "Foto",
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        Toast.makeText(
-                            context,
-                            "Próximamente: captura de consigna con cámara",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                )
-                QuickAction(
-                    icon = Icons.Outlined.CloudDownload,
-                    label = "SIGEUN",
-                    modifier = Modifier.weight(1f),
-                    onClick = onSeeAllCourses
-                )
-                QuickAction(
-                    icon = Icons.Outlined.Mic,
-                    label = "Voz",
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        Toast.makeText(
-                            context,
-                            "Próximamente: nota de voz",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                )
-            }
-        }
-
-        item(key = "explore") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item(key = "chip-courses") {
-                    AssistChip(onClick = onSeeAllCourses, label = { Text("Cursos") })
-                }
-                item(key = "chip-tasks") {
-                    AssistChip(onClick = onSeeAllTasks, label = { Text("Tareas") })
-                }
-                item(key = "chip-calendar") {
-                    AssistChip(onClick = onOpenCalendar, label = { Text("Calendario") })
-                }
-                item(key = "chip-resources") {
-                    AssistChip(onClick = onResourcesClick, label = { Text("Mis Recursos") })
                 }
             }
         }
@@ -425,7 +302,7 @@ private fun NextTaskHero(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 StatusChip(status = activity.status)
-                PlanChip(taskStage(activity))
+                taskStage(activity).takeUnless { it == "Planificar" }?.let { PlanChip(it) }
             }
 
             Button(
@@ -439,58 +316,6 @@ private fun NextTaskHero(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text("Abrir en Trazo")
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlannerHero(onOpenAssistant: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Outlined.AutoAwesome,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "ASISTENTE DE PLANIFICACIÓN",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Text(
-                text = "¿Qué vamos a planificar hoy?",
-                style = MaterialTheme.typography.headlineMedium
-            )
-            Text(
-                text = "Convierte una consigna en un plan con fechas, requisitos y checklist.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Button(
-                onClick = onOpenAssistant,
-                shape = MaterialTheme.shapes.small
-            ) {
-                Text("Abrir asistente")
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Outlined.ArrowForward,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
             }
         }
     }
@@ -562,7 +387,7 @@ private fun SpaceCard(
                     text = if (activity.status == ActivityStatus.COMPLETO) {
                         "Completado"
                     } else {
-                        taskStage(activity) + "  →"
+                        "Ver tarea  →"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (activity.status == ActivityStatus.COMPLETO) {
@@ -580,153 +405,6 @@ private fun SpaceCard(
                     maxLines = 1
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun NewSpaceCard(onClick: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .width(238.dp)
-            .height(158.dp)
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "Nuevo espacio",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Desde una consigna",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun TemplateCard(
-    template: PlannerTemplate,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .width(142.dp)
-            .height(128.dp)
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = template.icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = template.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = template.subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickAction(
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = modifier
-            .height(78.dp)
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(Modifier.height(5.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
         }
     }
 }
