@@ -4,6 +4,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -68,5 +70,15 @@ internal fun ModeSelector(assistant: Boolean, onSwitch: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun SpaceHeader(assistant: Boolean, switch: () -> Unit, calendar: () -> Unit, settings: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { ModeSelector(assistant, switch) }
+        IconButton(onClick = calendar) { Icon(Icons.Outlined.CalendarMonth, "Calendario") }
+        IconButton(onClick = settings) { Icon(Icons.Outlined.Settings, "Ajustes") }
     }
 }

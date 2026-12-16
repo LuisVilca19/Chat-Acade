@@ -1,7 +1,7 @@
 package com.example.aulavirtualr.ui.screens.home
 
 import com.example.aulavirtualr.data.LoadTrace
-import com.example.aulavirtualr.ui.navigation.ModeSelector
+import com.example.aulavirtualr.ui.navigation.SpaceHeader
 import com.example.aulavirtualr.ui.screens.assistant.taskStage
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -111,139 +111,83 @@ fun HomeScreen(
         .substringBefore(' ')
         .ifBlank { "estudiante" }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, top = 14.dp, end = 20.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item(key = "header") {
-            HomeHeader(
-                onAssistant = onOpenAssistant,
-                firstName = firstName,
-                period = RepositoryProvider.period(),
-                onCalendarClick = onOpenCalendar,
-                onSettingsClick = onSettingsClick
-            )
-        }
-
-        item(key = "library") {
-            LibraryLinks(onResourcesClick, onOpenSpaces)
-        }
-
-        item(key = "courses") {
-            SectionHeader("Mis cursos", "Ver todos", onSeeAllCourses)
-            if (dashboard.courses.isNotEmpty()) {
-                CourseShelf(dashboard.courses, onCourseClick)
-            } else if (!dashboard.loading && dashboard.error == null) {
-                Text("No hay cursos registrados para este periodo.", style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-
-        item(key = "tasks") {
-            SectionHeader("Próximas tareas", "Ver todas", onSeeAllTasks)
-        }
-
-        item(key = "hero") {
-            if (nextTask != null) {
-                NextTaskHero(
-                    activity = nextTask,
-                    courseLabel = courseLabels[nextTask.courseId],
-                    onPlan = { onPlanTask(nextTask) },
-                    onOpenTask = { onTaskClick(nextTask) }
-                )
-            } else if (dashboard.activitiesLoading) {
-                AulaLoading(message = "Buscando tareas…")
-            } else if (dashboard.error == null) {
-                Text("No hay entregas próximas.", style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-
-        if (dashboard.error != null) {
-            item(key = "error") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    EmptyState(
-                        icon = Icons.Outlined.Schedule,
-                        title = "No se pudieron cargar tus tareas",
-                        message = dashboard.error.orEmpty()
-                    )
-                    TextButton(
-                        onClick = { RepositoryProvider.dashboard.refresh(force = true) },
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    ) {
-                        Text("Reintentar")
-                    }
-                }
-            }
-        }
-
-        if (carouselSpaces.isNotEmpty()) {
-            item(key = "spaces-row") {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(end = 4.dp)
-                ) {
-                    items(carouselSpaces.take(6), key = { it.id }) { activity ->
-                        SpaceCard(
-                            activity = activity,
-                            courseLabel = courseLabels[activity.courseId],
-                            onClick = { onTaskClick(activity) }
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeHeader(
-    onAssistant: () -> Unit,
-    firstName: String,
-    period: Int,
-    onCalendarClick: () -> Unit,
-    onSettingsClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(CircleShape)
-                .background(UnamBlue),
-            contentAlignment = Alignment.Center
+    Column(Modifier.fillMaxSize()) {
+        SpaceHeader(false, onOpenAssistant, onOpenCalendar, onSettingsClick)
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.logo_app),
-                contentDescription = null,
-                modifier = Modifier.size(28.dp)
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            ModeSelector(assistant = false, onSwitch = onAssistant)
-            Text(
-                text = "Hola, $firstName · $period",
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        IconButton(onClick = onCalendarClick) {
-            Icon(
-                imageVector = Icons.Outlined.CalendarMonth,
-                contentDescription = "Calendario",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        IconButton(onClick = onSettingsClick) {
-            Icon(
-                imageVector = Icons.Outlined.Settings,
-                contentDescription = "Ajustes",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            item(key = "header") {
+                Text("Hola, $firstName · Periodo " + RepositoryProvider.period(),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            item(key = "library") {
+                LibraryLinks(onResourcesClick, onOpenSpaces)
+            }
+
+            item(key = "courses") {
+                SectionHeader("Mis cursos", "Ver todos", onSeeAllCourses)
+                if (dashboard.courses.isNotEmpty()) {
+                    CourseShelf(dashboard.courses, onCourseClick)
+                } else if (!dashboard.loading && dashboard.error == null) {
+                    Text("No hay cursos registrados para este periodo.", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
+            item(key = "tasks") {
+                SectionHeader("Próximas tareas", "Ver todas", onSeeAllTasks)
+            }
+
+            item(key = "hero") {
+                if (nextTask != null) {
+                    NextTaskHero(
+                        activity = nextTask,
+                        courseLabel = courseLabels[nextTask.courseId],
+                        onPlan = { onPlanTask(nextTask) },
+                        onOpenTask = { onTaskClick(nextTask) }
+                    )
+                } else if (dashboard.activitiesLoading) {
+                    AulaLoading(message = "Buscando tareas…")
+                } else if (dashboard.error == null) {
+                    Text("No hay entregas próximas.", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
+            if (dashboard.error != null) {
+                item(key = "error") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        EmptyState(
+                            icon = Icons.Outlined.Schedule,
+                            title = "No se pudieron cargar tus tareas",
+                            message = dashboard.error.orEmpty()
+                        )
+                        TextButton(
+                            onClick = { RepositoryProvider.dashboard.refresh(force = true) },
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        ) {
+                            Text("Reintentar")
+                        }
+                    }
+                }
+            }
+
+            if (carouselSpaces.isNotEmpty()) {
+                item(key = "spaces-row") {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(end = 4.dp)
+                    ) {
+                        items(carouselSpaces.take(6), key = { it.id }) { activity ->
+                            SpaceCard(
+                                activity = activity,
+                                courseLabel = courseLabels[activity.courseId],
+                                onClick = { onTaskClick(activity) }
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

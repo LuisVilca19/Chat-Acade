@@ -1,6 +1,6 @@
 package com.example.aulavirtualr.ui.screens.assistant
 
-import com.example.aulavirtualr.ui.navigation.ModeSelector
+import com.example.aulavirtualr.ui.navigation.SpaceHeader
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -36,7 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -91,6 +91,7 @@ private enum class WorkspacePanel { NONE, THREADS, SPEC }
 fun AssistantScreen(
     onOpenAula: () -> Unit,
     onOpenCalendar: () -> Unit,
+    onSettings: () -> Unit,
     requestedTask: Activity?,
     onConsumed: () -> Unit,
     onOpenSpaces: () -> Unit,
@@ -215,9 +216,8 @@ fun AssistantScreen(
             .imePadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            SpaceHeader(true, onOpenAula, onOpenCalendar, onSettings)
             AssistantTopBar(
-                onOpenAula = onOpenAula,
-                onOpenCalendar = onOpenCalendar,
                 onOpenThreads = {
                     panel = if (panel == WorkspacePanel.THREADS) {
                         WorkspacePanel.NONE
@@ -514,30 +514,19 @@ fun AssistantScreen(
 }
 
 @Composable
-private fun AssistantTopBar(
-    onOpenAula: () -> Unit,
-    onOpenCalendar: () -> Unit,
-    onOpenThreads: () -> Unit,
-    onOpenSpec: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.weight(1f)) {
-            ModeSelector(assistant = true, onSwitch = onOpenAula)
+private fun AssistantTopBar(onOpenThreads: () -> Unit, onOpenSpec: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.TextButton(onClick = onOpenThreads) {
+            Icon(Icons.Outlined.Menu, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Hilos")
         }
-        IconButton(onClick = onOpenCalendar) {
-            Icon(Icons.Outlined.CalendarMonth, contentDescription = "Calendario")
-        }
-        IconButton(onClick = onOpenSpec) {
-            Icon(
-                imageVector = Icons.Outlined.Tune,
-                contentDescription = "Ajustes",
-                tint = MaterialTheme.colorScheme.primary
-            )
+        Spacer(Modifier.weight(1f))
+        androidx.compose.material3.TextButton(onClick = onOpenSpec) {
+            Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Ficha del trabajo")
         }
     }
 }

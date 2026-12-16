@@ -163,6 +163,7 @@ fun AppNavigation(
                 LocalContent(Modifier, false) {
                     AssistantScreen(
                         onOpenAula = { openScreen(ROUTE_HOME) },
+                        onSettings = { openScreen(ROUTE_SETTINGS) },
                         onOpenCalendar = { openScreen(ROUTE_CALENDAR) },
                         requestedTask = requested.value,
                         onConsumed = { requested.value = null },
