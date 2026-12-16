@@ -1,118 +1,60 @@
-# Trazo report server
+# Trazo — Servicio de documentos
 
-Servidor Node que convierte una ficha académica en un PDF usando las plantillas
-LaTeX del proyecto. Incluye generación de estructura y redacción con IA.
+Componente del servidor de **Trazo** que convierte la ficha de un trabajo académico en un **documento de borrador en PDF** compilado con LaTeX. Opcionalmente se apoya en un modelo de inteligencia artificial para analizar la consigna y redactar las secciones del documento.
 
-## Endpoints
+## Objetivo
 
-| Método | Ruta | Función |
-|---|---|---|
-| GET | `/health` | Estado público |
-| GET | `/v1/sample` | Ficha de ejemplo |
-| POST | `/v1/outline` | Analiza la consigna y propone estructura |
-| POST | `/v1/draft` | Redacta las secciones en Markdown |
-| POST | `/v1/compile` | Copia la plantilla, escribe secciones y compila |
-| GET | `/files/:id.pdf` | Descarga el PDF generado |
+Ofrecer a la aplicación Android un servicio propio para:
 
-Todos los endpoints salvo `/health` requieren:
+1. Analizar la consigna de una tarea y proponer una estructura de trabajo.
+2. Redactar un borrador a partir de la información que el estudiante proporciona.
+3. Compilar ese borrador con plantillas LaTeX y devolver el PDF listo para revisar.
 
-```http
-Authorization: Bearer <APP_TOKEN>
-```
+El resultado es un **documento de trabajo**: el estudiante lo revisa, lo ajusta y decide cómo continuar.
 
-## Variables de entorno
+## Alcance
 
-```env
-PORT=8787
-APP_TOKEN=token-largo-de-la-app
-AI_BASE_URL=https://opencode.ai/inference/go/openai/v1
-AI_API_KEY=...
-AI_MODEL=deepseek-v4.1-flash
-AI_DAILY_LIMIT=20
-```
+- El servicio **no** se conecta al aula virtual ni conoce las credenciales del estudiante.
+- **No** realiza entregas, cierres de tareas ni ninguna acción dentro del aula virtual; esas acciones las controla la aplicación con confirmación del estudiante.
+- Las credenciales del proveedor de IA permanecen únicamente en el servidor y nunca se incluyen en la aplicación móvil.
+- No almacena datos personales de estudiantes; los archivos temporales generados durante la compilación se eliminan pasados unos minutos.
 
-- `APP_TOKEN` es el token de la app, **no** la key del modelo.
-- La key de IA se queda en el servidor; nunca va al APK ni al repositorio.
-- `AI_DAILY_LIMIT` limita las llamadas de IA por día.
+## Tecnología
 
-## Requisitos
+- Node.js 20 o superior.
+- LaTeX (`latexmk` y una distribución como TeX Live o MiKTeX) para la compilación del PDF.
+- Plantillas LaTeX en `templates/` con variantes de presentación.
 
-- Node 20 o superior.
-- `latexmk` y una distribución LaTeX (MiKTeX en Windows, TeX Live en Linux).
-- Para Ubuntu: `lmodern`, `texlive-latex-extra`, `texlive-lang-spanish`.
+## Configuración
 
-## Ejecutar en local
+El servicio se configura mediante variables de entorno en un archivo `.env` local, tomando como referencia `.env.example`:
 
-```powershell
+- Puerto de escucha del servicio.
+- Token de acceso utilizado por la aplicación.
+- Proveedor, modelo y clave de IA (opcionales según el modo de uso).
+
+No se deben publicar credenciales reales ni archivos `.env` en el repositorio.
+
+## Ejecución local
+
+```bash
 cd server
 npm install
-Copy-Item .env.example .env
-# edita .env
 npm start
 ```
 
-Pruebas:
+El servicio expone una API HTTP autenticada mediante token. La lógica de las rutas, la integración con IA y la compilación de documentos se encuentra en `src/`.
 
-```powershell
-curl http://127.0.0.1:8787/health
-curl -H "Authorization: Bearer TU_TOKEN" http://127.0.0.1:8787/v1/sample
+## Estructura
+
+```text
+server/
+├── src/        Lógica del servicio, integración con IA y compilación LaTeX
+├── templates/  Plantillas LaTeX y recursos de imagen
+├── .env.example
+└── package.json
 ```
 
-Compilar el ejemplo:
+## Estado
 
-```powershell
-$body = curl -H "Authorization: Bearer TU_TOKEN" http://127.0.0.1:8787/v1/sample
-curl -X POST http://127.0.0.1:8787/v1/compile `
-  -H "Authorization: Bearer TU_TOKEN" `
-  -H "Content-Type: application/json" `
-  -d $body
-```
-
-## Flujo de IA
-
-1. `POST /v1/outline` recibe la tarea y devuelve un JSON con título,
-   subtítulo, secciones, requisitos, riesgos y preguntas.
-2. La app muestra la respuesta y actualiza la ficha.
-3. `POST /v1/draft` recibe la ficha y las fuentes, y devuelve las secciones
-   redactadas en Markdown.
-4. `POST /v1/compile` recibe la ficha con las secciones y genera el PDF.
-5. La app descarga el PDF y lo adjunta a la tarea con confirmación del usuario.
-
-La IA **no** tiene acceso a SIGEUN: solo redacta; la app hace las acciones.
-
-## Despliegue en Ubuntu 24.04
-
-```bash
-sudo apt update
-sudo apt install -y latexmk lmodern texlive-latex-base \
-  texlive-latex-recommended texlive-latex-extra \
-  texlive-lang-spanish texlive-fonts-recommended
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt install -y nodejs
-sudo useradd -m -s /bin/bash trazo
-sudo mkdir -p /opt/trazo
-sudo cp -r . /opt/trazo
-sudo chown -R trazo:trazo /opt/trazo
-```
-
-Luego:
-
-```bash
-sudo cp trazo.service /etc/systemd/system/trazo.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now trazo
-sudo cp Caddyfile /etc/caddy/Caddyfile
-sudo systemctl reload caddy
-sudo ufw allow OpenSSH
-sudo ufw allow 80
-sudo ufw allow 443
-sudo ufw --force enable
-```
-
-## Notas
-
-- El servidor escucha en `127.0.0.1:8787`; Caddy lo publica con HTTPS.
-- Los archivos de `work/` y `outbox/` se limpian después de una hora.
-- La caché de IA es en memoria y dura una hora; se pierde al reiniciar.
-- El límite diario de IA protege el plan de OpenCode Go.
-- DOCX y PPTX quedan fuera de esta versión; el PDF está completo.
+Componente en evolución dentro de un proyecto académico. Funcionalidad actual: generación de borradores en PDF a partir de una ficha de trabajo. Líneas futuras: mayor riqueza en el documento (tablas, figuras y diagramas), iteración asistida sobre el borrador y nuevos formatos de exportación.
