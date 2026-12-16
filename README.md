@@ -1,129 +1,146 @@
-# Aula Virtual UNAM — App Android
+# Trazo
 
-Aplicación Android nativa para consultar cursos, tareas, materiales, compañeros, calificaciones y calendario del aula virtual SIGEUN.
+### Planifica, organiza y desarrolla tus trabajos académicos con apoyo de IA
 
-## Funcionalidades actuales
+Trazo es una aplicación Android que reúne la información de tu aula virtual y te acompaña desde la consigna de una tarea hasta un borrador de trabajo listo para revisar.
 
-- Login real con cuenta SIGEUN (token JWT de 4 horas).
-- Logo propio como icono de la app y dentro de la interfaz.
-- Saludo con nombres y apellidos del estudiante.
-- Cursos reales del periodo activo.
-- Detalle de curso con semanas y actividades.
-- Pestaña **Compañeros** con nombre completo y código.
-- Pestaña **Calificaciones** con notas por unidad/semana.
-- Detalle de calificación con comentario del docente, fecha de entrega y archivos.
-- Pestaña **Asistencia** con resumen, calendario y faltas.
-- Cálculo del 20 % de faltas sobre las sesiones programadas, con ritmo actual y faltas restantes.
-- Calendario mensual con puntos por día y detalle de entregas.
-- Conciliación de estados con las actividades de la semana actual y anterior.
-- Sincronización completa de estados en segundo plano (una vez cada 24 h).
-- Tareas recién publicadas visibles aunque el calendario las omita.
-- El estado se actualiza al abrir una tarea.
-- **Mis Recursos**: subida de archivos al aula virtual con verificación contra `obtenerArchivos`.
-- Animaciones Lottie: `logo_intro_animation.json` y `logo_loading_loop.json`.
-- Sonido de entrada generado en `res/raw/entry_chime.wav`.
-- Caché de Mis Recursos durante 10 minutos para evitar recargar la lista completa.
-- Búsqueda de archivos por nombre en Mis Recursos y en el selector de tareas.
-- **Tu Trabajo** en tareas: adjuntar archivos de Mis Recursos, verificar la entrega y marcar como completada.
-- Subida de un archivo nuevo directamente desde el selector de la tarea.
-- Actualización inmediata de la tarea, Inicio, Tareas y Calendario después de entregar.
-- El estado de entregado se guarda y no se revierte por una respuesta vieja del calendario.
-- Vista previa del PDF adjunto dentro de la app, incluso si la tarea ya está completada.
-- Vista previa de PDFs también desde Mis Recursos.
-- Visor PDF con fondo claro propio, independiente del tema oscuro del sistema.
-- DOC, DOCX, PPT, PPTX, ZIP y RAR se abren con la app externa del dispositivo.
-- Doble confirmación antes de entregar o cerrar una tarea.
-- Splash de entrada con Lottie, logo animado y sonido opcional.
-- Loader con logo animado para la carga inicial y de recursos.
-- Sonido de inicio activado por defecto, con opción en Ajustes.
-- Varias cuentas guardadas con DNI completo y contraseña cifrada.
-- Sugerencias de DNI al escribir y autocompletado sin iniciar sesión.
-- Aviso de guardar contraseña con temporizador visual de 10 segundos.
-- Gestión de cuentas guardadas y opción de olvidarlas en Ajustes.
-- Tema oscuro puro y minimalista.
-- Dock flotante con Inicio, Cursos, Tareas y Calendario.
-- Dock visible también en curso y detalle de tarea; Inicio siempre accesible.
-- Navegación con conservación de scroll, pestaña del curso, semana expandida y posición exacta al volver de una tarea.
-- Ajustes accesible desde el engranaje superior.
-- Modo demo con datos de ejemplo.
+---
 
-## Pendiente
+## Objetivo
 
-- Eliminar archivos de Mis Recursos desde la app.
-- Subida por link.
-- Prueba real del flujo de entrega en una tarea pendiente.
-- Caché persistente del dashboard para que el primer inicio sea instantáneo.
-- Notificaciones de vencimientos.
-- Descarga y visor de PDFs.
-- Asistente de IA.
+Estudiar y entregar trabajos universitarios suele implicar revisar varias pantallas, fechas y recursos por separado, y luego empezar la redacción desde cero. **Trazo busca reducir esa fricción**: concentra tu información académica en un solo lugar, te ayuda a anticipar entregas y convierte una consigna en un plan de trabajo y un documento de borrador con apoyo de inteligencia artificial.
 
-> La subida de tareas no está implementada todavía. No se ha enviado ninguna entrega desde la app.
+La app está pensada como un **espacio de planificación y redacción asistida**. No reemplaza la revisión del estudiante ni entrega trabajos de forma automática: el estudiante decide qué hacer con el resultado.
 
-## Stack
+---
 
-- Kotlin + Jetpack Compose + Material 3
-- Navigation Compose
-- OkHttp + Kotlinx Serialization
-- EncryptedSharedPreferences para el token
-- `minSdk 26`, `compileSdk 37`, `targetSdk 37`
+## ¿Qué hace?
 
-## Abrir el proyecto
+### 1. Organiza tu día a día académico
 
-1. Abre Android Studio.
-2. **Open** → selecciona `APP-AV\APP`.
-3. Sincroniza Gradle.
-4. Conecta el celular con depuración USB.
-5. Run ▶.
+- Consulta tus **cursos**, semanas y actividades del periodo.
+- Revisa el **calendario** mensual con tus próximas entregas y fechas importantes.
+- Accede a los **recursos** de cada actividad y a tu lista de **Mis Recursos**.
+- Consulta **compañeros**, **calificaciones** y **asistencia** de tus cursos.
+- Mantiene tus tareas al día y te muestra su estado de entrega.
 
-## Compilar desde consola
+### 2. Te ayuda a planificar
+
+- Destaca las **próximas entregas** y las tareas pendientes.
+- Organiza los planes de trabajo por tarea y por hilo del asistente.
+- Permite preparar el trabajo con tiempo y guardar tus avances.
+
+### 3. Asistente académico con IA
+
+Por cada trabajo puedes abrir un hilo en el asistente, vincular la tarea y su consigna, y:
+
+- Analizar la consigna para identificar requisitos y estructura.
+- Recibir preguntas breves para completar el contexto del trabajo.
+- Obtener un **plan de trabajo** paso a paso.
+- Generar un **borrador de informe en PDF** con las secciones desarrolladas.
+- **Detener** una generación en curso o **deshacer** el último mensaje.
+- Conservar el historial de tus hilos, preguntas, planes y documentos.
+
+> El PDF que produce la app es un **documento de trabajo**. El estudiante puede revisarlo, editarlo y decidir cómo continuar.
+
+### 4. Funciona con o sin conexión
+
+- Guarda localmente la información académica ya consultada para mostrarla de inmediato al volver a abrir la app.
+- Sincroniza los cambios en segundo plano y permite actualizar manualmente deslizando hacia abajo.
+- Sin conexión permite consultar los cursos, el calendario, las tareas y tus hilos; las acciones que necesitan Internet se deshabilitan con un aviso claro.
+- Al volver la conexión, la información se actualiza automáticamente.
+
+### 5. Entrega bajo tu control
+
+- La IA **no** ejecuta entregas ni marca tareas como terminadas.
+- Las acciones críticas del aula virtual requieren confirmación explícita del estudiante.
+- Antes de entregar o cerrar una tarea, la app verifica el estado actualizado y evita envíos duplicados.
+
+---
+
+## Flujo de uso
+
+1. **Inicia sesión** con tu cuenta del aula virtual.
+2. **Explora Inicio / Aula Virtual**: cursos, próximas entregas, calendario, recursos y Mis Recursos.
+3. Elige una **tarea** o crea un **hilo** en el Asistente y adjunta el proyecto.
+4. Pide al asistente que **analice la consigna**; responde o salta las preguntas.
+5. Pulsa **Desarrollar el informe** para generar el borrador.
+6. Abre la **vista previa del PDF** y revisa el resultado.
+7. Solo si tú lo decides, gestiona la entrega desde la ficha de la tarea con confirmación explícita.
+
+---
+
+## Tecnología
+
+| Capa | Herramientas |
+|---|---|
+| Aplicación móvil | Kotlin, Jetpack Compose, Material 3, Navigation Compose |
+| Persistencia local | Room / SQLite |
+| Red y datos | OkHttp, Kotlinx Serialization |
+| Animaciones | Lottie |
+| Servicio de documentos | Node.js + LaTeX (generación y compilación de PDF) |
+| Inteligencia artificial | Servicio de servidor mediante API; las credenciales nunca se incluyen en la app |
+
+---
+
+## Estructura del repositorio
+
+```text
+.
+├── app/       Aplicación Android (Kotlin + Jetpack Compose)
+├── server/    Servicio de generación de documentos y apoyo con IA
+└── docs/      Documentación técnica y evidencias de pruebas
+```
+
+---
+
+## Cómo ejecutar el proyecto
+
+### Aplicación Android
+
+Requisitos:
+
+- Android Studio con soporte para la versión de Gradle del proyecto.
+- JDK incluido con Android Studio (o JDK 17 o superior).
+- Dispositivo físico o emulador con Android 8.0 o superior.
+
+Pasos:
+
+1. Abre la carpeta del repositorio en Android Studio.
+2. Espera a que Gradle sincronice las dependencias.
+3. Conecta un dispositivo con depuración USB o inicia un emulador.
+4. Ejecuta la configuración de la app o compila desde consola:
 
 ```powershell
-$env:JAVA_HOME="C:\Program Files\Android\Android Studio\jbr"
-cd "C:\2026-2\DISPOSITIVOS MOVILES 1\APP-AV\APP"
 .\gradlew.bat assembleDebug
 ```
 
-APK:
+El APK de depuración se genera en la carpeta de salida del módulo `app`.
 
-```
-app\build\outputs\apk\debug\app-debug.apk
-```
+### Servicio de documentos
 
-## Integración con SIGEUN
+El servicio incluido en `server/` requiere Node.js 20 o superior y una distribución de LaTeX con `latexmk`. Las credenciales y la configuración del servicio se definen mediante variables de entorno locales; no se publican en el repositorio. Revisa `server/README.md` para el detalle de ejecución y las variables necesarias.
 
-- Base: `https://sigeun.unam.edu.pe/api/`
-- Login: `POST /auth/login` con `usuario`, `password` y `modulo=URA_MODAULA`.
-- Token: JWT con `expires_in=14400` (4 h).
-- Cursos: `GET /aulaVirtual/obtenerCursos/{dni}/{periodo}`.
-- Curso: `GET /aulaVirtual/obtenerDatosCurso/{hashedId}`.
-- Semanas: `POST /aulaVirtual/obtenerTemasCursoEst`.
-- Actividades: `POST /aulaVirtual/obtenerActividadesTemaCursoEst`.
-- Detalle: `GET /aulaVirtual/actividades/obtenerDetallesActividad/{id}`.
-- Recursos: `GET /aulaVirtual/actividades/obtenerRecursosActividad/{id}`.
-- Calendario: `POST /aulaVirtual/calendario/actividades`.
-- Compañeros: `GET /aulaVirtual/obtenerEstudiantes/{hashedId}`.
-- Calificaciones: `GET /aulaVirtual/actividades/matrisNotas/{hashedId}/{pers}`.
-- Feedback: `GET /aulaVirtual/tareas/getTareasActividad/{activityId}/{pers}`.
-- Mis Recursos: `POST /aulaVirtual/files/obtenerArchivos` con `{id, url}`.
-- Subir recurso: `POST /aulaVirtual/files/subirArchivos` multipart con `archivos`, `IdPerson` y `url`.
-- Adjuntar y entregar: `POST /aulaVirtual/tareas/responderActividad`.
-- Cerrar tarea: `POST /aulaVirtual/tareas/actualizarEstadoActividadRespuesta`.
-- Quitar archivo de tarea: `DELETE /aulaVirtual/tareas/deleteFile/{iActRespArchId}`.
-- Descarga de archivos: `GET https://sigeun.unam.edu.pe/storage/{address}`.
-- Asistencia: `GET /ura/estudiante/getAsistenciaEstudianteCurso/{codigoEstudiante}/{codigoCurso}/{periodo}`.
+---
 
-El adaptador descarta datos sensibles del docente (DNI, IP, MAC) y no guarda la contraseña. Las peticiones se espacian para evitar el error 429 del servidor.
+## Privacidad y uso responsable
 
-## Notas
+- Las credenciales de acceso del aula virtual se almacenan de forma cifrada en el dispositivo.
+- La clave del servicio de inteligencia artificial permanece únicamente en el servidor y nunca se incluye en la aplicación.
+- El repositorio no contiene credenciales, claves ni datos personales reales de estudiantes.
+- La información académica se conserva para permitir el uso sin conexión y se separa por cuenta y periodo.
+- Trazo se ofrece como apoyo para planificar y redactar un borrador. La revisión final, las decisiones académicas y la entrega son responsabilidad del estudiante.
 
-- El token se guarda cifrado; al expirar hay que iniciar sesión otra vez.
-- El calendario se usa para fechas y eventos; el estado de entrega se toma de las actividades del curso.
-- Al cargar Inicio/Tareas se concilian la semana actual y la anterior.
-- Después se ejecuta una sincronización completa en segundo plano: recorre todos los cursos y semanas y actualiza todas las tareas.
-- El estado corregido se guarda por 7 días (por ID y por curso + título + fecha) para que no vuelva a rojo al reiniciar.
-- La sincronización completa se repite como máximo una vez cada 24 h.
-- “Añadir” en una tarea ya registra la entrega; el botón “Marcar como tarea completada” es un cierre aparte.
-- Al verificar la entrega, la app marca la tarea como completada localmente y actualiza el dashboard, sin esperar al calendario.
-- La app pide confirmación doble antes de entregar o cerrar.
-- Las cuentas guardadas usan `EncryptedSharedPreferences` y Android Keystore; los backups están desactivados.
-- La app es de uso personal; no se publica en tiendas.
+---
+
+## Estado del proyecto
+
+Proyecto académico en evolución. Las líneas previstas incluyen ampliar la lectura de fuentes y archivos, enriquecer los documentos generados (tablas, imágenes y diagramas), añadir iteración asistida sobre el borrador y más formatos de exportación.
+
+---
+
+<div align="center">
+
+**Trazo** · Planificación académica asistida para estudiantes.
+
+</div>
