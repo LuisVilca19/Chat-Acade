@@ -142,7 +142,16 @@ fun CourseScreen(
         grades = emptyList()
         attendance = null
         try {
-            course = repository.getCourse(courseId)
+            val local = RepositoryProvider.local
+            val saved = local?.local<com.example.aulavirtualr.data.CourseWeeks>("weeks/$courseId")
+            course = local?.local<Course>("course/$courseId")
+                ?: RepositoryProvider.dashboard.state.value.courses.firstOrNull { it.id == courseId }
+            if (saved != null) {
+                weeks = saved.items
+                if (expandedWeekId == -2) expandedWeekId = saved.items.firstOrNull { it.number == saved.current }?.id
+                    ?: saved.items.firstOrNull()?.id ?: -1
+            }
+            course = repository.getCourse(courseId) ?: course
             val loadedWeeks = repository.getWeeks(courseId)
             weeks = loadedWeeks
             if (expandedWeekId == -2) {
@@ -161,6 +170,9 @@ fun CourseScreen(
         val weekId = expandedWeekId.takeIf { it > 0 } ?: return@LaunchedEffect
         if (activitiesByWeek.containsKey(weekId)) return@LaunchedEffect
 
+        RepositoryProvider.local?.local<List<Activity>>("activities/$courseId/$weekId")?.let {
+            activitiesByWeek = activitiesByWeek + (weekId to it)
+        }
         val loaded = runCatching { repository.getActivities(courseId, weekId) }
             .getOrNull()
             ?: return@LaunchedEffect

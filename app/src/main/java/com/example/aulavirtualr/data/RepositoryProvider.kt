@@ -1,6 +1,11 @@
 package com.example.aulavirtualr.data
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import com.example.aulavirtualr.data.local.db.TrazoDatabase
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.example.aulavirtualr.data.local.SavedAccount
 import com.example.aulavirtualr.data.local.TokenStore
 import com.example.aulavirtualr.data.mock.MockAulaRepository
@@ -24,25 +29,69 @@ object RepositoryProvider {
     var repository: AulaRepository = MockAulaRepository()
         private set
 
+    private lateinit var database: TrazoDatabase
+    private val network = MutableStateFlow(true)
+    val online: kotlinx.coroutines.flow.StateFlow<Boolean> = network
+    val local: AcademicCache? get() = (repository as? SigeunAulaRepository)?.cache
+
+    private fun renewRepository() {
+        local?.active = false
+        val account = tokenStore.persId()
+        val cache = if (account > 0) AcademicCache(database.academicDao(),
+            "$account/${tokenStore.period()}", { network.value }) else null
+        sigeunRepository = SigeunAulaRepository(SigeunApi(tokenStore), tokenStore, cache)
+        repository = sigeunRepository
+    }
+
     fun init(context: Context) {
         if (::tokenStore.isInitialized) return
+        LoadTrace.init(context.applicationInfo)
         tokenStore = TokenStore(context.applicationContext)
-        sigeunRepository = SigeunAulaRepository(
-            api = SigeunApi(tokenStore),
-            tokenStore = tokenStore
-        )
-        mockRepository = MockAulaRepository()
-        repository = sigeunRepository
+        database = TrazoDatabase.get(context)
+        renewRepository()
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        network.value = manager.getNetworkCapabilities(manager.activeNetwork)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            @Volatile
+            private var current: Network? = null
+
+            private fun update(validated: Boolean) {
+                val previous = network.value
+                network.value = validated
+                if (!previous && validated && ::dashboard.isInitialized && isLoggedIn()) {
+                    dashboard.refresh(force = true)
+                }
+            }
+
+            override fun onAvailable(n: Network) {
+                current = n
+                update(manager.getNetworkCapabilities(n)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
+            }
+
+            override fun onCapabilitiesChanged(n: Network, caps: NetworkCapabilities) {
+                current = n
+                update(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+            }
+
+            override fun onLost(n: Network) {
+                if (current == n || manager.activeNetwork == null) {
+                    current = null
+                    update(false)
+                }
+            }
+        })
         dashboard = DashboardStore(repositoryProvider = { repository }, scope = appScope)
     }
 
     fun useMock() {
+        local?.active = false
         repository = mockRepository
         if (::dashboard.isInitialized) dashboard.reset()
     }
 
     fun useSigeun() {
-        repository = sigeunRepository
+        renewRepository()
         if (::dashboard.isInitialized) dashboard.reset()
     }
 
@@ -50,11 +99,12 @@ object RepositoryProvider {
 
     fun logout() {
         if (::tokenStore.isInitialized) tokenStore.clearSession()
-        repository = sigeunRepository
+        renewRepository()
         if (::dashboard.isInitialized) dashboard.reset()
     }
 
     fun onLoginSuccess() {
+        if (repository !== mockRepository) renewRepository()
         if (::dashboard.isInitialized) dashboard.reset()
     }
 

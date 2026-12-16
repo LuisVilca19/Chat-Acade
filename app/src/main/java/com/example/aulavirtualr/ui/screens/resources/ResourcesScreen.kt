@@ -1,5 +1,7 @@
 package com.example.aulavirtualr.ui.screens.resources
 
+import androidx.compose.runtime.collectAsState
+
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -96,6 +98,7 @@ fun ResourcesScreen(onBack: () -> Unit) {
     val listState = rememberLazyListState()
 
     var files by remember { mutableStateOf<List<RepositoryFile>>(emptyList()) }
+    val online by RepositoryProvider.online.collectAsState()
     var loading by remember { mutableStateOf(true) }
     var uploading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -122,8 +125,8 @@ fun ResourcesScreen(onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) {
-        refresh(force = false)
+    LaunchedEffect(online) {
+        if (online) refresh(force = false) else { loading = false; error = "Sin conexión" }
     }
 
     val picker = rememberLauncherForActivityResult(
@@ -207,7 +210,7 @@ fun ResourcesScreen(onBack: () -> Unit) {
                     }
                 },
                 actions = {
-                    IconButton(onClick = { refresh(force = true) }, enabled = !loading && !uploading) {
+                    IconButton(onClick = { refresh(force = true) }, enabled = online && !loading && !uploading) {
                         Icon(
                             imageVector = Icons.Outlined.Refresh,
                             contentDescription = "Actualizar"
@@ -265,7 +268,7 @@ fun ResourcesScreen(onBack: () -> Unit) {
                         )
                         Button(
                             onClick = { picker.launch(arrayOf("*/*")) },
-                            enabled = !uploading,
+                            enabled = online && !uploading,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
@@ -443,11 +446,11 @@ private fun FileRow(
             if (file.name.endsWith(".pdf", ignoreCase = true) ||
                 file.address.endsWith(".pdf", ignoreCase = true)
             ) {
-                TextButton(onClick = { onPreview(file) }) {
+                TextButton(enabled = RepositoryProvider.online.collectAsState().value, onClick = { onPreview(file) }) {
                     Text("Ver")
                 }
             } else {
-                TextButton(onClick = { onOpen(file) }) {
+                TextButton(enabled = RepositoryProvider.online.collectAsState().value, onClick = { onOpen(file) }) {
                     Text("Abrir")
                 }
             }

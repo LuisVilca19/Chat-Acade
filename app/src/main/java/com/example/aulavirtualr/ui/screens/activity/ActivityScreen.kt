@@ -1,5 +1,6 @@
 package com.example.aulavirtualr.ui.screens.activity
 
+import com.example.aulavirtualr.data.LoadTrace
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -54,6 +55,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+
+import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
+import kotlinx.coroutines.ensureActive
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,6 +109,10 @@ fun ActivityScreen(
     val context = LocalContext.current
     val listState = rememberLazyListState()
 
+    val online by RepositoryProvider.online.collectAsState()
+    var resourcesPending by remember { mutableStateOf(false) }
+    var resourceFailure by remember { mutableStateOf(false) }
+    var savedOnly by remember { mutableStateOf(false) }
     var taskAttachments by remember { mutableStateOf<TaskAttachments?>(null) }
     var attachmentsLoading by remember { mutableStateOf(false) }
     var attachmentsError by remember { mutableStateOf<String?>(null) }
@@ -155,26 +165,14 @@ fun ActivityScreen(
     fun applyTaskAttachments(current: TaskAttachments) {
         taskAttachments = current
         val activity = detail?.activity ?: return
-        if (current.attachments.isNotEmpty() &&
-            activity.status != ActivityStatus.COMPLETO
-        ) {
-            val delivered = activity.copy(status = ActivityStatus.COMPLETO)
-            detail = detail?.copy(activity = delivered)
-            repository.cacheActivityStatus(
-                activityId = activity.id,
-                status = ActivityStatus.COMPLETO,
-                courseId = activity.courseId,
-                title = activity.title,
-                dueDate = activity.dueDate
-            )
-            RepositoryProvider.dashboard.updateActivityStatus(
-                activityId = activity.id,
-                status = ActivityStatus.COMPLETO,
-                courseId = activity.courseId,
-                title = activity.title,
-                dueDate = activity.dueDate
-            )
+        val checked = when {
+            current.attachments.isNotEmpty() || current.isClosed -> ActivityStatus.COMPLETO
+            activity.status == ActivityStatus.COMPLETO -> ActivityStatus.NO_ENTREGADO
+            else -> activity.status
         }
+        detail = detail?.copy(activity = activity.copy(status = checked))
+        repository.cacheActivityStatus(activity.id, checked, activity.courseId, activity.title, activity.dueDate)
+        RepositoryProvider.dashboard.updateActivityStatus(activity.id, checked, activity.courseId, activity.title, activity.dueDate)
     }
 
     fun refreshAttachments() {
@@ -368,6 +366,10 @@ fun ActivityScreen(
             actionError = null
             actionMessage = null
             try {
+                val snapshot = repository.getTaskAttachments(attachment.activityId)
+                check(!snapshot.isClosed && snapshot.attachments.any { it.attachmentId == attachment.attachmentId }) {
+                    "La entrega cambió. Actualiza la vista."
+                }
                 val result = repository.deleteTaskFile(attachment.attachmentId)
                 if (!result.success) {
                     throw IllegalStateException(
@@ -426,7 +428,12 @@ fun ActivityScreen(
         }
     }
 
-    LaunchedEffect(detail?.activity?.id, detail?.activity?.type) {
+    LaunchedEffect(detail?.activity?.id, detail?.activity?.type, online) {
+        if (!online) {
+            attachmentsLoading = false
+            attachmentsError = "Sin conexión. Entrega sin verificar."
+            return@LaunchedEffect
+        }
         val activity = detail?.activity ?: return@LaunchedEffect
         if (activity.type != ActivityType.TAREA) return@LaunchedEffect
         attachmentsLoading = true
@@ -441,10 +448,13 @@ fun ActivityScreen(
         }
     }
 
+    LoadTrace.Frame("tap")
+    if (detail != null) LoadTrace.Frame("detail")
     var attempt by remember { mutableStateOf(0) }
-    LaunchedEffect(courseId, activityId, previewTitle, resolveDue, attempt) {
+    LaunchedEffect(courseId, activityId, previewTitle, resolveDue, attempt, online) {
         loading = true
         error = null
+        resourceFailure = false
         try {
             // Los identificadores del calendario pueden diferir de los del curso.
             val resolved = if (resolveDue.isNotBlank()) {
@@ -454,23 +464,37 @@ fun ActivityScreen(
                 error = "No se encontró la actividad en el curso. Inténtalo de nuevo."
                 return@LaunchedEffect
             }
-            val loaded = repository.getActivityDetail(courseId, resolved)
+            val cache = RepositoryProvider.local
+            val slot = "detail/$courseId/$resolved"
+            val stored = cache?.local<ActivityDetail>(slot)
+            if (stored != null && detail == null) {
+                detail = stored
+                savedOnly = true
+            }
+            val real = repository as? com.example.aulavirtualr.data.repository.SigeunAulaRepository
+            val loaded = real?.getHeader(courseId, resolved) ?: repository.getActivityDetail(courseId, resolved)
+            coroutineContext.ensureActive()
+            savedOnly = !online || cache?.failures?.value?.contains(slot) == true
             if (loaded == null) error = "La actividad no está disponible en este momento."
-            detail = loaded
-            loaded?.activity?.let { activity ->
-                RepositoryProvider.dashboard.updateActivityStatus(
-                    activityId = activity.id,
-                    status = activity.status,
-                    courseId = activity.courseId,
-                    title = activity.title,
-                    dueDate = activity.dueDate
-                )
+            if (loaded != null) {
+                val verified = taskAttachments?.let { detail?.activity?.status }
+                detail = if (verified != null) loaded.copy(activity = loaded.activity.copy(status = verified)) else loaded
+                if (real != null && loaded.resources.isEmpty()) {
+                    resourcesPending = true
+                    val resourceSlot = "resources/$courseId/$resolved"
+                    cache?.local<List<Resource>>(resourceSlot)?.let { detail = detail?.copy(resources = it) }
+                    val files = real.additionalResources(courseId, resolved)
+                    detail = detail?.copy(resources = files)
+                    if (cache?.failures?.value?.contains(resourceSlot) == true) savedOnly = true
+                }
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (exception: Exception) {
+            resourceFailure = resourcesPending
             error = "Comprueba tu conexión y vuelve a intentarlo."
         } finally {
+            resourcesPending = false
             loading = false
         }
     }
@@ -513,21 +537,23 @@ fun ActivityScreen(
                         .padding(padding),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        if (previewTitle.isNotBlank()) {
-                            Text(previewTitle, style = MaterialTheme.typography.titleMedium)
+                    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Text(previewTitle.ifBlank { "Actividad" }, style = MaterialTheme.typography.titleLarge)
+                        if (resolveDue.isNotBlank()) Text(java.time.LocalDateTime.parse(resolveDue)
+                            .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm")))
+                        androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        listOf("Tu trabajo", "Instrucciones", "Recursos").forEach { label ->
+                            Text(label, style = MaterialTheme.typography.titleMedium)
+                            repeat(if (label == "Instrucciones") 3 else 1) { line ->
+                                Box(Modifier.fillMaxWidth(1f - line * .16f).height(16.dp)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small))
+                            }
                         }
-                        CircularProgressIndicator()
-                        Text("Cargando actividad…", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
 
-            error != null -> {
+            error != null && current == null -> {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -569,6 +595,10 @@ fun ActivityScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (savedOnly || !online || error != null) item {
+                        Text(if (!online) "Sin conexión · Copia guardada" else "Mostrando la copia guardada",
+                            style = MaterialTheme.typography.labelMedium)
+                    }
                     item { ActivityHeader(current) }
 
                     if (current.activity.type == ActivityType.TAREA) {
@@ -579,7 +609,7 @@ fun ActivityScreen(
                                 error = attachmentsError,
                                 actionMessage = actionMessage,
                                 actionError = actionError,
-                                submitting = submitting,
+                                submitting = submitting || !online || attachmentsLoading || attachmentsError != null || taskAttachments == null,
                                 onAttach = { openRepositoryPicker() },
                                 onMarkComplete = { showCloseConfirmation = true },
                                 onRemove = { pendingRemove = it },
@@ -589,8 +619,15 @@ fun ActivityScreen(
                         }
                     }
 
-                    item { InstructionsCard(current.descriptionHtml) }
+                    item { Box(Modifier.animateContentSize()) { InstructionsCard(current.descriptionHtml) } }
 
+                    if (resourcesPending && current.resources.isEmpty()) item {
+                        androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    if (resourceFailure) item {
+                        Text("Recursos sin actualizar")
+                        TextButton(enabled = online, onClick = { attempt++ }) { Text("Reintentar") }
+                    }
                     if (current.resources.isNotEmpty()) {
                         item {
                             ResourcesCard(
@@ -640,7 +677,7 @@ fun ActivityScreen(
                     )
                     OutlinedButton(
                         onClick = { newFilePicker.launch(arrayOf("*/*")) },
-                        enabled = !uploadingNewFile && !submitting,
+                        enabled = online && !uploadingNewFile && !submitting,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
@@ -806,7 +843,7 @@ fun ActivityScreen(
             confirmButton = {
                 TextButton(
                     onClick = { submitSelectedFiles() },
-                    enabled = selectedFileIds.isNotEmpty() &&
+                    enabled = online && selectedFileIds.isNotEmpty() &&
                         !repositoryLoading &&
                         !submitting
                 ) {
@@ -1261,7 +1298,7 @@ private fun ResourcesCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    TextButton(onClick = { onOpen(resource) }) {
+                    TextButton(enabled = RepositoryProvider.online.collectAsState().value, onClick = { onOpen(resource) }) {
                         Text("Abrir")
                     }
                 }

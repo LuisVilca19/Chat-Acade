@@ -1,5 +1,6 @@
 package com.example.aulavirtualr.ui.screens.home
 
+import com.example.aulavirtualr.data.LoadTrace
 import com.example.aulavirtualr.ui.navigation.ModeSelector
 import com.example.aulavirtualr.ui.screens.assistant.taskStage
 import androidx.compose.foundation.BorderStroke
@@ -92,6 +93,8 @@ fun HomeScreen(
         return
     }
 
+    LoadTrace.Frame("back")
+    if (dashboard.courses.isNotEmpty()) LoadTrace.Frame("courses")
     val now = LocalDateTime.now()
     val pending = dashboard.activities.filter {
         it.type == ActivityType.TAREA && it.status != ActivityStatus.COMPLETO &&

@@ -176,6 +176,7 @@ fun AssistantScreen(
     }
 
     fun submit() {
+        if (!RepositoryProvider.online.value) { notify("Sin conexión"); return }
         val text = composerText.trim()
         if (text.isEmpty()) return
         if (!state.task.attached) {
@@ -425,7 +426,7 @@ fun AssistantScreen(
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = attachUnderstood && !state.working,
+                        enabled = RepositoryProvider.online.collectAsState().value && attachUnderstood && !state.working,
                         onClick = {
                             confirmAttach = false
                             attachUnderstood = false
@@ -476,7 +477,7 @@ fun AssistantScreen(
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = completeUnderstood && !state.working,
+                        enabled = RepositoryProvider.online.collectAsState().value && completeUnderstood && !state.working,
                         onClick = {
                             confirmComplete = false
                             completeUnderstood = false
@@ -777,7 +778,7 @@ private fun ConversationContent(
                 item(key = "pdf") {
                     PdfDocumentCard(
                         file = pdfFile,
-                        canComplete = state.task.attached && !state.working,
+                        canComplete = state.task.attached && !state.working && RepositoryProvider.online.collectAsState().value,
                         planningDone = state.stage == WorkspaceStage.DONE,
                         onPreview = onPreviewPdf,
                         onPlanningDone = onPlanningDone,
@@ -813,7 +814,7 @@ private fun ConversationContent(
                 PlanCard(
                     steps = state.plan,
                     expanded = planExpanded,
-                    canDevelop = state.stage == WorkspaceStage.PLAN_READY &&
+                    canDevelop = RepositoryProvider.online.collectAsState().value && state.stage == WorkspaceStage.PLAN_READY &&
                         state.activeQuestion == null &&
                         !state.working,
                     working = state.working,

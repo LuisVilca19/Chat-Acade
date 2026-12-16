@@ -12,13 +12,15 @@ import androidx.room.RoomDatabase
         SourceEntity::class,
         MessageEntity::class,
         PlanStepEntity::class,
-        QuestionEntity::class
+        QuestionEntity::class,
+        AcademicEntry::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class TrazoDatabase : RoomDatabase() {
 
+    abstract fun academicDao(): AcademicDao
     abstract fun assistantDao(): AssistantDao
 
     companion object {
@@ -31,7 +33,7 @@ abstract class TrazoDatabase : RoomDatabase() {
                     context.applicationContext,
                     TrazoDatabase::class.java,
                     "trazo.db"
-                ).build().also { instance = it }
+                ).addMigrations(academicMigration).build().also { instance = it }
             }
     }
 }

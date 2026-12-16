@@ -1,8 +1,11 @@
+@file:kotlinx.serialization.UseSerializers(DateCodec::class, DateTimeCodec::class)
+
 package com.example.aulavirtualr.data.model
 
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+@kotlinx.serialization.Serializable
 data class Course(
     val id: String,
     val code: String,
@@ -19,6 +22,7 @@ data class Course(
     val rawCode: String = ""
 )
 
+@kotlinx.serialization.Serializable
 data class Week(
     val id: Int,
     val number: Int,
@@ -45,6 +49,7 @@ enum class ActivityStatus(val label: String) {
     PENDIENTE("Pendiente")
 }
 
+@kotlinx.serialization.Serializable
 data class Activity(
     val id: Int,
     val weekId: Int,
@@ -57,6 +62,7 @@ data class Activity(
     val hasResources: Boolean = false
 )
 
+@kotlinx.serialization.Serializable
 data class Resource(
     val id: Int,
     val activityId: Int,
@@ -66,6 +72,7 @@ data class Resource(
     val address: String
 )
 
+@kotlinx.serialization.Serializable
 data class ActivityDetail(
     val activity: Activity,
     val descriptionHtml: String,
@@ -73,6 +80,7 @@ data class ActivityDetail(
     val groupId: Int? = null
 )
 
+@kotlinx.serialization.Serializable
 data class CalendarEvent(
     val activityId: Int,
     val courseId: String,

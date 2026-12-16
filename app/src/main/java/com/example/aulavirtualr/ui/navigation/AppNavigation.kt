@@ -1,5 +1,6 @@
 package com.example.aulavirtualr.ui.navigation
 
+import com.example.aulavirtualr.data.LoadTrace
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.padding
@@ -9,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import android.net.Uri
+import com.example.aulavirtualr.ui.components.LocalContent
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -54,6 +56,7 @@ fun AppNavigation(
     fun openScreen(route: String) {
         if (navController.currentDestination?.route == route) return
         if (route == ROUTE_ASSISTANT && navController.popBackStack(ROUTE_ASSISTANT, false)) return
+        if (route == ROUTE_HOME) LoadTrace.start("courses")
         navController.navigate(route) { launchSingleTop = true }
     }
 
@@ -66,6 +69,8 @@ fun AppNavigation(
     fun showDetail(courseId: String, id: Int, title: String = "", due: LocalDateTime? = null) {
         // El primer toque cambia el destino antes de consultar SIGEUN.
         if (navController.currentDestination?.route?.startsWith("$ROUTE_ACTIVITY/") == true) return
+        LoadTrace.start("tap")
+        LoadTrace.start("detail")
         val route = "$ROUTE_ACTIVITY/" + Uri.encode(courseId) + "/$id?title=" +
             Uri.encode(title) + "&due=" + Uri.encode(due?.toString().orEmpty())
         navController.navigate(route) { launchSingleTop = true }
@@ -119,70 +124,82 @@ fun AppNavigation(
             }
 
             composable(ROUTE_HOME) {
-                HomeScreen(
-                    onPlanTask = ::planTask,
-                    onCourseClick = { courseId ->
-                        navController.navigate("$ROUTE_COURSE/$courseId")
-                    },
-                    onTaskClick = { activity -> openActivity(activity) },
-                    onSeeAllTasks = { openScreen(ROUTE_TASKS) },
-                    onSeeAllCourses = { openScreen(ROUTE_COURSES) },
-                    onSettingsClick = { openScreen(ROUTE_SETTINGS) },
-                    onResourcesClick = {
-                        navController.navigate(ROUTE_RESOURCES) {
-                            launchSingleTop = true
+                LocalContent(Modifier, true) {
+                    HomeScreen(
+                        onPlanTask = ::planTask,
+                        onCourseClick = { courseId ->
+                            navController.navigate("$ROUTE_COURSE/$courseId")
+                        },
+                        onTaskClick = { activity -> openActivity(activity) },
+                        onSeeAllTasks = { openScreen(ROUTE_TASKS) },
+                        onSeeAllCourses = { openScreen(ROUTE_COURSES) },
+                        onSettingsClick = { openScreen(ROUTE_SETTINGS) },
+                        onResourcesClick = {
+                            navController.navigate(ROUTE_RESOURCES) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenSpaces = { openScreen(ROUTE_SPACES) },
+                        onOpenAssistant = { openScreen(ROUTE_ASSISTANT) },
+                        onOpenCalendar = {
+                            navController.navigate(ROUTE_CALENDAR) { launchSingleTop = true }
                         }
-                    },
-                    onOpenSpaces = { openScreen(ROUTE_SPACES) },
-                    onOpenAssistant = { openScreen(ROUTE_ASSISTANT) },
-                    onOpenCalendar = {
-                        navController.navigate(ROUTE_CALENDAR) { launchSingleTop = true }
-                    }
-                )
+                    )
+                }
             }
 
             composable(ROUTE_SPACES) {
-                SpacesScreen(
-                    onBack = { navController.popBackStack() },
-                    onPlanTask = ::planTask,
-                    onActivityClick = { activity -> openActivity(activity) },
-                    onOpenAssistant = { openScreen(ROUTE_ASSISTANT) }
-                )
+                LocalContent(Modifier, true) {
+                    SpacesScreen(
+                        onBack = { navController.popBackStack() },
+                        onPlanTask = ::planTask,
+                        onActivityClick = { activity -> openActivity(activity) },
+                        onOpenAssistant = { openScreen(ROUTE_ASSISTANT) }
+                    )
+                }
             }
 
             composable(ROUTE_ASSISTANT) {
-                AssistantScreen(
-                    onOpenAula = { openScreen(ROUTE_HOME) },
-                    requestedTask = requested.value,
-                    onConsumed = { requested.value = null },
-                    onOpenSpaces = { openScreen(ROUTE_SPACES) },
-                    onOpenTask = { activity -> openActivity(activity) }
-                )
+                LocalContent(Modifier, false) {
+                    AssistantScreen(
+                        onOpenAula = { openScreen(ROUTE_HOME) },
+                        requestedTask = requested.value,
+                        onConsumed = { requested.value = null },
+                        onOpenSpaces = { openScreen(ROUTE_SPACES) },
+                        onOpenTask = { activity -> openActivity(activity) }
+                    )
+                }
             }
 
             composable(ROUTE_COURSES) {
-                CoursesScreen(
-                    onBack = { navController.popBackStack() },
-                    onCourseClick = { courseId ->
-                        navController.navigate("$ROUTE_COURSE/$courseId")
-                    }
-                )
+                LocalContent(Modifier, true) {
+                    CoursesScreen(
+                        onBack = { navController.popBackStack() },
+                        onCourseClick = { courseId ->
+                            navController.navigate("$ROUTE_COURSE/$courseId")
+                        }
+                    )
+                }
             }
 
             composable(ROUTE_TASKS) {
-                TasksScreen(
-                    onBack = { navController.popBackStack() },
-                    onActivityClick = { activity -> openActivity(activity) }
-                )
+                LocalContent(Modifier, true) {
+                    TasksScreen(
+                        onBack = { navController.popBackStack() },
+                        onActivityClick = { activity -> openActivity(activity) }
+                    )
+                }
             }
 
             composable(ROUTE_CALENDAR) {
-                CalendarScreen(
-                    onBack = { navController.popBackStack() },
-                    onEventClick = { event ->
-                        showDetail(event.courseId, event.activityId, event.title, event.dueDate)
-                    }
-                )
+                LocalContent(Modifier, true) {
+                    CalendarScreen(
+                        onBack = { navController.popBackStack() },
+                        onEventClick = { event ->
+                            showDetail(event.courseId, event.activityId, event.title, event.dueDate)
+                        }
+                    )
+                }
             }
 
             composable(ROUTE_SETTINGS) {
@@ -242,7 +259,10 @@ fun AppNavigation(
                     activityId = activityId,
                     previewTitle = entry.arguments?.getString("title").orEmpty(),
                     resolveDue = entry.arguments?.getString("due").orEmpty(),
-                    onBack = { if (navController.currentBackStackEntry == entry) navController.popBackStack() }
+                    onBack = { if (navController.currentBackStackEntry == entry) {
+                        LoadTrace.start("back")
+                        navController.popBackStack()
+                    } }
                 )
             }
         }

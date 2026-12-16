@@ -1,5 +1,9 @@
 package com.example.aulavirtualr.data.repository
 
+import com.example.aulavirtualr.data.*
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.example.aulavirtualr.data.local.TokenStore
 import com.example.aulavirtualr.data.model.Activity
 import com.example.aulavirtualr.data.model.ActivityDetail
@@ -32,7 +36,6 @@ import com.example.aulavirtualr.data.remote.sigeun.parseSubmission
 import com.example.aulavirtualr.data.remote.sigeun.persIdInt
 import com.example.aulavirtualr.data.remote.sigeun.toDomain
 import com.example.aulavirtualr.data.remote.sigeun.toDto
-import com.example.aulavirtualr.data.remote.sigeun.dto.ThemesResponse
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -48,16 +51,13 @@ private const val REPOSITORY_FILES_TTL_MS = 10L * 60 * 1000
 
 class SigeunAulaRepository(
     private val api: SigeunApi,
-    private val tokenStore: TokenStore
+    private val tokenStore: TokenStore,
+    val cache: AcademicCache?
 ) : AulaRepository {
 
     private var coursesCache: List<Course>? = null
-    private var allActivitiesCache: List<Activity>? = null
-    private var calendarEventsCache: List<CalendarEvent>? = null
     private var repositoryFilesCache: List<RepositoryFile>? = null
     private var repositoryFilesCachedAt = 0L
-    private val themesCache = mutableMapOf<String, ThemesResponse>()
-    private val weeksCache = mutableMapOf<String, List<Week>>()
     private val activitiesCache = ConcurrentHashMap<Pair<String, Int>, List<Activity>>()
     private val participantsCache = mutableMapOf<String, List<Participant>>()
     private val gradesCache = mutableMapOf<String, List<ActivityGrade>>()
@@ -189,7 +189,14 @@ class SigeunAulaRepository(
         .joinToString(" ")
         .ifBlank { fallback }
 
-    override suspend fun getCourses(): List<Course> {
+    private suspend inline fun <reified T : Any> cached(
+        key: String, ttl: Long, crossinline fetch: suspend () -> T
+    ): T = cache?.load(key, ttl) { fetch() } ?: fetch()
+
+    override suspend fun getCourses(): List<Course> =
+        cached("courses", COURSE_TTL) { fetchCourses() }.also { coursesCache = it }
+
+    private suspend fun fetchCourses(): List<Course> {
         val dni = tokenStore.dni()?.takeIf { it.isNotBlank() } ?: throw SessionExpiredException()
         val period = tokenStore.period()
         val response = api.getCourses(dni, period)
@@ -201,64 +208,54 @@ class SigeunAulaRepository(
 
     override suspend fun getCourse(courseId: String): Course? {
         val fallback = coursesCache?.firstOrNull { it.id == courseId }
-        val detail = try {
-            api.getCourseDetail(courseId).courses.firstOrNull()
-        } catch (error: SessionExpiredException) {
-            throw error
-        } catch (_: Exception) {
-            null
+            ?: cache?.local<List<Course>>("courses")?.firstOrNull { it.id == courseId }
+        return try {
+            cached("course/$courseId", COURSE_TTL) {
+                api.getCourseDetail(courseId).courses.firstOrNull()?.toDomain(courseId, fallback)
+                    ?: throw java.io.IOException("Curso no disponible")
+            }
+        } catch (e: Exception) {
+            if (e is SessionExpiredException || e is kotlinx.coroutines.CancellationException) throw e
+            fallback ?: throw e
         }
-        return detail?.toDomain(courseId, fallback) ?: fallback
     }
 
-    override suspend fun getWeeks(courseId: String): List<Week> {
-        weeksCache[courseId]?.let { return it }
-        val response = loadThemes(courseId)
-        return response.temas
-            .map { it.toDomain(response.currentWeek) }
-            .sortedBy { it.number }
-            .also { weeksCache[courseId] = it }
+    private suspend fun courseWeeks(courseId: String) = cached("weeks/$courseId", COURSE_TTL) {
+        val response = api.getThemes(courseId, requirePersId())
+        CourseWeeks(response.temas.map { it.toDomain(response.currentWeek) }.sortedBy { it.number },
+            response.currentWeek?.week)
     }
 
-    override suspend fun getCurrentWeek(courseId: String): Week? {
-        val response = loadThemes(courseId)
-        val currentNumber = response.currentWeek?.week ?: return null
-        return getWeeks(courseId).firstOrNull { it.number == currentNumber }
+    override suspend fun getWeeks(courseId: String): List<Week> = courseWeeks(courseId).items
+
+    override suspend fun getCurrentWeek(courseId: String): Week? = courseWeeks(courseId).let { data ->
+        data.items.firstOrNull { it.number == data.current }
     }
 
-    override suspend fun getActivities(courseId: String, weekId: Int): List<Activity> {
-        val key = courseId to weekId
-        activitiesCache[key]?.let { return it }
+    override suspend fun getActivities(courseId: String, weekId: Int): List<Activity> =
+        cached("activities/$courseId/$weekId", FEED_TTL) {
+            fetchActivities(courseId, weekId)
+        }.map { activity ->
+            confirmed[activity.id]?.let { activity.copy(status = it) } ?: activity
+        }.also { activitiesCache[courseId to weekId] = it }
+
+    private val confirmed = ConcurrentHashMap<Int, ActivityStatus>()
+
+    private suspend fun fetchActivities(courseId: String, weekId: Int): List<Activity> {
         val response = api.getActivities(weekId, courseId, requirePersId())
         return response.actividades
             .map { it.toDomain(courseId) }
-            .map { activity ->
-                val cached = cachedStatus(activity.id)
-                if (cached == ActivityStatus.COMPLETO &&
-                    activity.status != ActivityStatus.COMPLETO
-                ) {
-                    activity.copy(status = cached)
-                } else {
-                    activity
-                }
-            }
             .onEach {
+                cache?.checkSession()
                 statusCache[it.id] = it.status
-                val idKey = "id:${it.id}"
-                tokenStore.saveActivityStatus(idKey, it.status.name)
-                tokenStore.saveActivityStatus(
-                    activityKey(courseId, it.title, it.dueDate),
-                    it.status.name
-                )
+
             }
-            .also { activitiesCache[key] = it }
+
     }
 
     override suspend fun getAllActivities(): List<Activity> {
-        allActivitiesCache?.let { return it }
-        val result = loadAllActivitiesFromCourses()
-        allActivitiesCache = result
-        return result
+
+        return loadAllActivitiesFromCourses()
     }
 
     override suspend fun getAllActivitiesForCourse(courseId: String): List<Activity> {
@@ -345,7 +342,7 @@ class SigeunAulaRepository(
     }
 
     override suspend fun getCalendarEvents(onCurrentMonth: (List<CalendarEvent>) -> Unit): List<CalendarEvent> {
-        calendarEventsCache?.let { return it.withCachedStatuses() }
+
 
         val courses = getCourses()
         val persId = requirePersId()
@@ -365,43 +362,51 @@ class SigeunAulaRepository(
 
         for (month in months) {
             try {
-                val items = api.getCalendarActivities(
-                    year = month.year,
-                    month = month.monthValue,
-                    persId = persId,
-                    period = period
-                )
-                anySuccess = true
+                val level = if (month == currentMonth) RequestLevel.visible else RequestLevel.background
+                val batch = withContext(level) {
+                    cached<List<CalendarEvent>>("month/$month", FEED_TTL) {
+                        val found = mutableListOf<CalendarEvent>()
+                        val items = api.getCalendarActivities(
+                            year = month.year,
+                            month = month.monthValue,
+                            persId = persId,
+                            period = period
+                        )
 
-                items.forEach { item ->
-                    val activityId = item.id.takeIf { it > 0 } ?: return@forEach
-                    val dueDate = parseSigeunDateTime(item.dueDate) ?: return@forEach
-                    val course = item.hashedId?.let { byHashed[it] }
-                        ?: item.curricCursoId?.let { byCurric[it] }
-                        ?: byName[item.courseName.cleanText().uppercase()]
-                        ?: return@forEach
+                        items.forEach { item ->
+                            val activityId = item.id.takeIf { it > 0 } ?: return@forEach
+                            val dueDate = parseSigeunDateTime(item.dueDate) ?: return@forEach
+                            val course = item.hashedId?.let { byHashed[it] }
+                                ?: item.curricCursoId?.let { byCurric[it] }
+                                ?: byName[item.courseName.cleanText().uppercase()]
+                                ?: return@forEach
 
-                    val type = if (item.typeId != null) {
-                        mapActivityType(item.typeId)
-                    } else {
-                        mapActivityTypeName(item.typeName)
+                            val type = if (item.typeId != null) {
+                                mapActivityType(item.typeId)
+                            } else {
+                                mapActivityTypeName(item.typeName)
+                            }
+                            if (type != ActivityType.TAREA && type != ActivityType.EXAMEN) {
+                                return@forEach
+                            }
+
+                            found += CalendarEvent(
+                                activityId = activityId,
+                                courseId = course.id,
+                                courseCode = course.code,
+                                courseName = course.name,
+                                title = item.title.cleanText(),
+                                type = type,
+                                status = mapActivityStatus(item.studentStatus),
+                                dueDate = dueDate,
+                                descriptionHtml = item.descriptionHtml.orEmpty()
+                            )
+                        }
+                        found.toList()
                     }
-                    if (type != ActivityType.TAREA && type != ActivityType.EXAMEN) {
-                        return@forEach
-                    }
-
-                    events += CalendarEvent(
-                        activityId = activityId,
-                        courseId = course.id,
-                        courseCode = course.code,
-                        courseName = course.name,
-                        title = item.title.cleanText(),
-                        type = type,
-                        status = mapActivityStatus(item.studentStatus),
-                        dueDate = dueDate,
-                        descriptionHtml = item.descriptionHtml.orEmpty()
-                    )
                 }
+                anySuccess = true
+                events.addAll(batch)
                 if (month == currentMonth) {
                     onCurrentMonth(events.distinctBy { it.activityId }.sortedBy { it.dueDate }.withCachedStatuses())
                 }
@@ -439,7 +444,6 @@ class SigeunAulaRepository(
                 }
                 .sortedBy { it.dueDate }
             val result = fallbackEvents.withCachedStatuses()
-            calendarEventsCache = result
             return result
         }
 
@@ -447,20 +451,13 @@ class SigeunAulaRepository(
             .distinctBy { it.activityId }
             .sortedBy { it.dueDate }
             .withCachedStatuses()
-        calendarEventsCache = result
         return result
     }
 
     private fun List<CalendarEvent>.withCachedStatuses(): List<CalendarEvent> =
         map { event ->
-            val key = activityKey(event.courseId, event.title, event.dueDate)
+            confirmed[event.activityId]?.let { return@map event.copy(status = it) }
             val cached = statusCache[event.activityId]
-                ?: tokenStore.activityStatus("id:${event.activityId}")?.let { raw ->
-                    runCatching { ActivityStatus.valueOf(raw) }.getOrNull()
-                }
-                ?: tokenStore.activityStatus(key)?.let { raw ->
-                    runCatching { ActivityStatus.valueOf(raw) }.getOrNull()
-                }
             if (cached != null && event.status == ActivityStatus.PENDIENTE) {
                 statusCache[event.activityId] = cached
                 event.copy(status = cached)
@@ -468,13 +465,6 @@ class SigeunAulaRepository(
                 event
             }
         }
-
-    private fun cachedStatus(activityId: Int): ActivityStatus? {
-        statusCache[activityId]?.let { return it }
-        val raw = tokenStore.activityStatus("id:$activityId") ?: return null
-        return runCatching { ActivityStatus.valueOf(raw) }.getOrNull()
-            ?.also { statusCache[activityId] = it }
-    }
 
     private fun activityKey(
         courseId: String,
@@ -595,13 +585,23 @@ class SigeunAulaRepository(
     }
 
     override suspend fun uploadRepositoryFile(file: File, mediaType: String) {
+        cache?.checkSession()
+        check(cache?.online?.invoke() != false) { "Sin conexión" }
         api.uploadRepositoryFile(requirePersId(), file, mediaType)
         repositoryFilesCache = null
     }
 
     override suspend fun getTaskAttachments(activityId: Int): TaskAttachments {
         val persId = requirePersId()
-        return api.getTaskAttachments(activityId, persId).toDomain()
+        cache?.checkSession()
+        check(cache?.online?.invoke() != false) { "Sin conexión" }
+        return api.getTaskAttachments(activityId, persId).toDomain().also { cache?.checkSession() }
+    }
+
+    private suspend fun verifyOpen(activityId: Int) {
+        cache?.checkSession()
+        check(cache?.online?.invoke() != false) { "Sin conexión" }
+        check(!getTaskAttachments(activityId).isClosed) { "La entrega ya está cerrada" }
     }
 
     override suspend fun respondActivity(
@@ -609,6 +609,7 @@ class SigeunAulaRepository(
         files: List<RepositoryFile>,
         groupId: Int
     ): TaskActionResult {
+        verifyOpen(activityId)
         val persId = requirePersId()
         val estudId = tokenStore.estudId()
         if (estudId <= 0) {
@@ -629,6 +630,7 @@ class SigeunAulaRepository(
         close: Boolean,
         groupId: Int
     ): TaskActionResult {
+        verifyOpen(activityId)
         val persId = requirePersId()
         val estudId = tokenStore.estudId()
         if (estudId <= 0) {
@@ -645,6 +647,7 @@ class SigeunAulaRepository(
     }
 
     override suspend fun deleteTaskFile(attachmentId: Int): TaskActionResult {
+        cache?.checkSession()
         val response = api.deleteTaskFile(attachmentId)
         return TaskActionResult(response.validated, response.mensaje)
     }
@@ -661,31 +664,9 @@ class SigeunAulaRepository(
         title: String?,
         dueDate: java.time.LocalDateTime?
     ) {
+        cache?.checkSession()
+        confirmed[activityId] = status
         statusCache[activityId] = status
-        tokenStore.saveActivityStatus("id:$activityId", status.name)
-        if (courseId != null && title != null) {
-            tokenStore.saveActivityStatus(
-                activityKey(courseId, title, dueDate),
-                status.name
-            )
-        }
-
-        calendarEventsCache = calendarEventsCache?.map { event ->
-            if (event.activityId == activityId) {
-                event.copy(status = status)
-            } else {
-                event
-            }
-        }
-
-        allActivitiesCache = allActivitiesCache?.map { activity ->
-            if (activity.id == activityId) {
-                activity.copy(status = status)
-            } else {
-                activity
-            }
-        }
-
         activitiesCache.keys.toList().forEach { key ->
             val activities = activitiesCache[key] ?: return@forEach
             if (activities.any { it.id == activityId }) {
@@ -705,13 +686,20 @@ class SigeunAulaRepository(
         title: String,
         dueDate: java.time.LocalDateTime
     ): Int? {
+        val slot = "id/" + activityKey(courseId, title, dueDate)
+        val epoch = cache?.generation ?: 0
+        cache?.local<Int>(slot)?.let { return it }
+        suspend fun rememberId(id: Int): Int {
+            cache?.save(slot, id, Long.MAX_VALUE, epoch)
+            return id
+        }
         fun matches(activity: Activity) =
             activity.title.trim().equals(title.trim(), ignoreCase = true) && activity.dueDate == dueDate
 
         activitiesCache.entries.asSequence()
             .filter { it.key.first == courseId }
             .flatMap { it.value.asSequence() }
-            .firstOrNull(::matches)?.let { return it.id }
+            .firstOrNull(::matches)?.let { return rememberId(it.id) }
 
         val date = dueDate.toLocalDate()
         val weeks = getWeeks(courseId).sortedBy { week ->
@@ -725,34 +713,36 @@ class SigeunAulaRepository(
         }
         for (week in weeks) {
             val match = getActivities(courseId, week.id).firstOrNull(::matches)
-            if (match != null) return match.id
+            if (match != null) return rememberId(match.id)
         }
         return null
     }
 
-    override suspend fun getActivityDetail(courseId: String, activityId: Int): ActivityDetail? {
+    override suspend fun getActivityDetail(courseId: String, activityId: Int): ActivityDetail {
+        val header = getHeader(courseId, activityId)
+        return if (header.resources.isNotEmpty()) header else header.copy(
+            resources = additionalResources(courseId, activityId)
+        )
+    }
+
+    suspend fun additionalResources(courseId: String, activityId: Int) =
+        cached("resources/$courseId/$activityId", DETAIL_TTL) {
+            api.getResources(activityId).files.map { it.toDomain(activityId) }
+        }
+
+    suspend fun getHeader(courseId: String, activityId: Int): ActivityDetail =
+        cached("detail/$courseId/$activityId", DETAIL_TTL) {
+            fetchDetail(courseId, activityId)
+        }
+
+    private suspend fun fetchDetail(courseId: String, activityId: Int): ActivityDetail {
         val detail = api.getActivityDetail(activityId)
         val weekId = detail.weekId ?: 0
-        val fromWeek = if (weekId > 0) {
-            runCatching { getActivities(courseId, weekId) }
-                .getOrDefault(emptyList())
-                .firstOrNull { it.id == activityId }
-        } else {
-            null
-        }
-        val activity = fromWeek ?: detail.toDomain(courseId, ActivityStatus.PENDIENTE)
-        statusCache[activity.id] = activity.status
-        tokenStore.saveActivityStatus("id:${activity.id}", activity.status.name)
-        tokenStore.saveActivityStatus(
-            activityKey(courseId, activity.title, activity.dueDate),
-            activity.status.name
-        )
-        val resources = if (detail.files.isNotEmpty()) {
-            detail.files.map { it.toDomain(activityId) }
-        } else {
-            runCatching { api.getResources(activityId).files.map { it.toDomain(activityId) } }
-                .getOrDefault(emptyList())
-        }
+        val fromWeek = activitiesCache[courseId to weekId]
+            ?: cache?.local<List<Activity>>("activities/$courseId/$weekId")
+        val activity = fromWeek?.firstOrNull { it.id == activityId } ?: detail.toDomain(courseId, ActivityStatus.PENDIENTE)
+        cache?.checkSession()
+        val resources = detail.files.map { it.toDomain(activityId) }
         return ActivityDetail(
             activity = activity,
             descriptionHtml = detail.descriptionHtml.orEmpty(),
@@ -761,24 +751,13 @@ class SigeunAulaRepository(
         )
     }
 
-    private suspend fun loadThemes(courseId: String): ThemesResponse {
-        themesCache[courseId]?.let { return it }
-        val response = api.getThemes(courseId, requirePersId())
-        themesCache[courseId] = response
-        return response
-    }
-
     private fun requirePersId(): Int =
         tokenStore.persId().takeIf { it > 0 } ?: throw SessionExpiredException()
 
     private fun clearCaches() {
         coursesCache = null
-        allActivitiesCache = null
-        calendarEventsCache = null
         repositoryFilesCache = null
         repositoryFilesCachedAt = 0L
-        themesCache.clear()
-        weeksCache.clear()
         activitiesCache.clear()
         participantsCache.clear()
         gradesCache.clear()

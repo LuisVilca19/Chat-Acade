@@ -1,5 +1,6 @@
 package com.example.aulavirtualr.ui.screens.calendar
 
+import com.example.aulavirtualr.data.LoadTrace
 import com.example.aulavirtualr.ui.navigation.AulaBackButton
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -97,7 +98,9 @@ fun CalendarScreen(onBack: () -> Unit, onEventClick: (CalendarEvent) -> Unit) {
     }
     val selectedEvents = eventsByDate[selectedDate].orEmpty().sortedBy { it.dueDate }
 
+    androidx.compose.runtime.key(monthKey) { LoadTrace.Frame("month") }
     fun moveMonth(delta: Long) {
+        LoadTrace.start("month")
         val target = month.plusMonths(delta)
         monthKey = target.toString()
         selectedDateKey = if (target == YearMonth.now()) {

@@ -7,6 +7,23 @@
 
 ---
 
+## Actualización — 15 de diciembre de 2026, 23:10
+
+**Rama:** `codex/trazo-enfoque` · `main` intacta en `84b1b09` · trabajo Local First commiteado y publicado en la rama.
+
+- **Optimización Local First** (fases 1–5 del `PLAN.md`): Room v1→v2 con `academic_cache` y migración, TTL por tipo de dato, separación por cuenta/periodo, deduplicación de solicitudes (`SharedReads`), cola con prioridades y 350 ms (`RequestGate`), invalidación por generación, esqueletos de carga progresiva en la primera visita a tarea, refresco independiente de recursos, modo sin conexión con aviso de antigüedad, pull-to-refresh y verificación de entregas antes de operar.
+- **Correcciones de esta ronda:** error de compilación en `ActivityScreen.confirmRemove` (variable `verified` duplicada, renombrada a `snapshot`) y detección de conectividad en `RepositoryProvider` (callbacks `onAvailable`/`onCapabilitiesChanged`/`onLost` + estado inicial, porque el modo avión no actualizaba el aviso offline).
+- **Pruebas:** `testDebugUnitTest assembleDebug` OK (11 pruebas, 0 fallos, incluidas 5 de `AcademicCacheTest`).
+- **Teléfono físico:** APK `debug` instalado con `adb install -r` (sin borrar datos). Migración v2 aplicada conservando 8 hilos y 63 mensajes; probados reinicio en frío, rotación, doble toque, navegación durante sincronización, modo avión, reinicio offline, reconexión y cambio de mes. Sin entregas reales ni cierres; PDFs de Mis Recursos intactos.
+- **Mediciones (esta ronda):** toque 71–88 ms; detalle de tarea 169–232 ms (204 ms en proceso nuevo); cursos 275–332 ms; cambio de mes 89–109 ms; volver 214–228 ms.
+- **Detalle completo, TTLs, riesgos y pendientes:** `docs/CACHE_Y_SINCRONIZACION.md`.
+
+**Pendiente inmediato para el 17/18:** 3 pruebas de usuario, informe de 15 secciones, PPT, APK/ZIP final y decidir nombre/`compileSdk 36`. No tocar la entrega real de SIGEUN ni los PDFs huérfanos.
+
+> Nota: las secciones siguientes de este handoff son históricas (13–14 dic) y pueden estar desactualizadas respecto a la rama actual.
+
+---
+
 ## Actualización — 13 de diciembre de 2026, 22:15
 
 **Commit:** `aade243` · `main == origin/main` · working tree limpio.

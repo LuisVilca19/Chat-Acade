@@ -1,5 +1,7 @@
 package com.example.aulavirtualr.ui.screens.assistant
 
+import androidx.compose.runtime.collectAsState
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -645,6 +647,7 @@ fun PdfDocumentCard(
                     ) {
                         OutlinedButton(
                             onClick = onAttach,
+                            enabled = canComplete,
                             modifier = Modifier.weight(1f),
                             shape = MaterialTheme.shapes.small
                         ) {
@@ -762,7 +765,7 @@ fun Composer(
             } else {
                 FilledIconButton(
                     onClick = onSend,
-                    enabled = value.isNotBlank(),
+                    enabled = value.isNotBlank() && com.example.aulavirtualr.data.RepositoryProvider.online.collectAsState().value,
                     modifier = Modifier.size(42.dp)
                 ) {
                     Icon(

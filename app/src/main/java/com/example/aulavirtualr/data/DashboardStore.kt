@@ -17,10 +17,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import com.example.aulavirtualr.data.repository.SigeunAulaRepository
 import java.time.LocalDateTime
 
 data class DashboardState(
     val loading: Boolean = false,
+    val updated: Long = 0,
+    val manual: Boolean = false,
+    val stale: Boolean = false,
     val activitiesLoading: Boolean = false,
     val syncingStatuses: Boolean = false,
     val courses: List<Course> = emptyList(),
@@ -40,34 +45,65 @@ class DashboardStore(
     private var job: Job? = null
     private var fullSyncJob: Job? = null
 
+    private var refreshedAt = 0L
+    private val verified = java.util.concurrent.ConcurrentHashMap<String, ActivityStatus>()
+    private fun List<CalendarEvent>.verifiedEvents() = map { event ->
+        verified[event.matchKey()]?.let { event.copy(status = it) } ?: event
+    }
+
+    @Synchronized
     fun refresh(force: Boolean = false) {
-        if (job?.isActive == true) return
-        if (!force && _state.value.courses.isNotEmpty() && _state.value.activities.isNotEmpty()) {
-            return
+        if (!force && (job?.isActive == true || System.currentTimeMillis() - refreshedAt < FEED_TTL)) return
+        if (force) {
+            job?.cancel()
+            fullSyncJob?.cancel()
         }
-
-        job = scope.launch {
-            _state.update {
-                it.copy(loading = true, activitiesLoading = true, error = null)
+        val repository = repositoryProvider()
+        val cache = (repository as? SigeunAulaRepository)?.cache
+        job = scope.launch(RequestLevel.visible) {
+            _state.update { it.copy(loading = it.courses.isEmpty(), manual = force, activitiesLoading = true, error = null) }
+            if (cache != null) {
+                val row = cache.dao.observe(cache.owner, cache.agendaKey).first()
+                val agenda = cache.decode<Agenda>(row)
+                val savedCourses = cache.local<List<Course>>("courses").orEmpty()
+                coroutineContext.ensureActive()
+                if (savedCourses.isNotEmpty()) {
+                    val saved = agenda?.events.orEmpty().verifiedEvents()
+                    _state.update { state ->
+                        if (state.courses.isNotEmpty()) state else state.copy(
+                            courses = savedCourses, loading = false, updated = row?.saved ?: 0,
+                            calendarEvents = saved, activities = saved.toDashboardActivities(),
+                            currentWeek = agenda?.week
+                        )
+                    }
+                }
+                if (!cache.online()) {
+                    _state.update { it.copy(loading = false, manual = false, activitiesLoading = false, stale = true,
+                        error = if (it.courses.isEmpty()) "Sin conexión y sin cursos guardados." else null) }
+                    return@launch
+                }
+                if (force) cache.invalidate()
             }
-
-            val repository = repositoryProvider()
+            val epoch = cache?.generation ?: 0
             if (force) repository.invalidateCache()
             runCatching { repository.ensureProfile() }
-
+            coroutineContext.ensureActive()
             val courses = try {
                 repository.getCourses()
             } catch (error: Exception) {
+                coroutineContext.ensureActive()
                 _state.update {
                     it.copy(
                         loading = false,
                         activitiesLoading = false,
-                        error = error.message ?: "No se pudieron cargar los datos."
+                        manual = false, stale = true,
+                        error = if (it.courses.isEmpty()) "No se pudieron cargar los cursos." else null
                     )
                 }
                 return@launch
             }
-            _state.update { it.copy(courses = courses) }
+            coroutineContext.ensureActive()
+            _state.update { it.copy(courses = courses, loading = false) }
 
             // El primer mes tiene prioridad en la cola compartida de SIGEUN.
             val eventsDeferred = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
@@ -84,18 +120,18 @@ class DashboardStore(
                     }
                 }
             }
-            val recentActivitiesDeferred = async {
+            val recentActivitiesDeferred = async(RequestLevel.background) {
                 runCatching { repository.getRecentCourseActivities() }
                     .getOrDefault(emptyList())
             }
 
             // Primero se muestran los eventos del calendario para no bloquear la pantalla.
             val result = eventsDeferred.await()
-            val events = result.getOrNull() ?: _state.value.calendarEvents
+            val events = (result.getOrNull() ?: _state.value.calendarEvents).verifiedEvents()
             _state.update {
                 it.copy(
-                    calendarEvents = events,
-                    activities = events.toDashboardActivities(),
+                    calendarEvents = it.calendarEvents.ifEmpty { events },
+                    activities = it.activities.ifEmpty { events.toDashboardActivities() },
                     loading = false
                 )
             }
@@ -108,21 +144,36 @@ class DashboardStore(
             // publicadas. Las actividades del curso sí son la fuente confiable.
             val recentActivities = recentActivitiesDeferred.await()
 
-            val mergedEvents = mergeEvents(events, recentActivities, courses)
-            val activities = mergedEvents.toDashboardActivities()
+            coroutineContext.ensureActive()
+            val incomplete = result.isFailure || cache?.failures?.value.orEmpty().any {
+                it == "courses" || it.startsWith("month/") || it.startsWith("weeks/") || it.startsWith("activities/")
+            }
+            val previous = if (incomplete) _state.value.calendarEvents else emptyList()
+            val mergedEvents = mergeEvents((events + previous).distinctBy { it.matchKey() }, recentActivities, courses).verifiedEvents()
+            if (!incomplete) {
+                val saved = cache?.dao?.read(cache.owner, cache.agendaKey)
+                if (saved == null || saved.expires <= System.currentTimeMillis() || cache.decode<Agenda>(saved)?.events != mergedEvents) {
+                    cache?.save(cache.agendaKey, Agenda(mergedEvents, currentWeek), FEED_TTL, epoch)
+                }
+                refreshedAt = System.currentTimeMillis()
+            }
+            coroutineContext.ensureActive()
 
-            _state.value = DashboardState(
+            val stamp = cache?.dao?.read(cache.owner, cache.agendaKey)?.saved ?: 0
+            coroutineContext.ensureActive()
+            _state.update { DashboardState(
+                updated = stamp, stale = incomplete,
                 loading = false,
                 activitiesLoading = false,
                 syncingStatuses = false,
                 courses = courses,
-                activities = activities,
-                calendarEvents = mergedEvents,
+                activities = mergedEvents.verifiedEvents().toDashboardActivities(),
+                calendarEvents = mergedEvents.verifiedEvents(),
                 currentWeek = currentWeek,
                 error = if (result.isFailure && mergedEvents.isEmpty()) "Revisa tu conexión e inténtalo de nuevo." else null
-            )
+            ) }
 
-            if (repository.shouldSyncAllStatuses()) {
+            if (!incomplete && repository.shouldSyncAllStatuses()) {
                 syncAllStatuses()
             }
         }
@@ -130,7 +181,7 @@ class DashboardStore(
 
     fun syncAllStatuses() {
         if (fullSyncJob?.isActive == true) return
-        fullSyncJob = scope.launch {
+        fullSyncJob = scope.launch(RequestLevel.background) {
             delay(1_000)
             val repository = repositoryProvider()
             val courses = _state.value.courses.ifEmpty {
@@ -148,9 +199,11 @@ class DashboardStore(
                         "SigeunSync",
                         "Curso ${course.code}: ${activities.size} actividades"
                     )
+                    coroutineContext.ensureActive()
                     if (activities.isNotEmpty()) applyStatuses(activities)
                 }
-                repository.markAllStatusesSynced()
+                coroutineContext.ensureActive()
+                if ((repository as? SigeunAulaRepository)?.cache?.failures?.value.isNullOrEmpty()) repository.markAllStatusesSynced()
                 android.util.Log.d("SigeunSync", "Sincronización completa")
             } finally {
                 _state.update { it.copy(syncingStatuses = false) }
@@ -166,10 +219,12 @@ class DashboardStore(
         _state.update { state ->
             state.copy(
                 calendarEvents = state.calendarEvents.map { event ->
+                    if (verified.containsKey(event.matchKey())) return@map event
                     val match = byId[event.activityId] ?: byKey[event.matchKey()]
                     if (match != null) event.copy(status = match.status) else event
                 },
                 activities = state.activities.map { activity ->
+                    if (verified.containsKey(activity.matchKey())) return@map activity
                     val match = byId[activity.id] ?: byKey[activity.matchKey()]
                     if (match != null) activity.copy(status = match.status) else activity
                 }
@@ -184,6 +239,7 @@ class DashboardStore(
         title: String? = null,
         dueDate: LocalDateTime? = null
     ) {
+        if (courseId != null && title != null && dueDate != null) verified[activityKey(courseId, title, dueDate)] = status
         fun matches(
             id: Int,
             itemCourseId: String,
@@ -231,7 +287,10 @@ class DashboardStore(
         }
     }
 
+    @Synchronized
     fun reset() {
+        verified.clear()
+        refreshedAt = 0
         job?.cancel()
         job = null
         fullSyncJob?.cancel()

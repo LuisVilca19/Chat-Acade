@@ -29,8 +29,7 @@ import com.example.aulavirtualr.data.remote.sigeun.dto.UpdateTaskClosureRequest
 import com.example.aulavirtualr.data.remote.sigeun.dto.UploadFileResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.example.aulavirtualr.data.RequestGate
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -67,17 +66,8 @@ class SigeunApi(private val tokenStore: TokenStore) {
         .callTimeout(45, TimeUnit.SECONDS)
         .build()
 
-    private val throttleMutex = Mutex()
-    private var lastRequestAt = 0L
-
-    private suspend fun throttle() {
-        throttleMutex.withLock {
-            val now = System.currentTimeMillis()
-            val wait = 350L - (now - lastRequestAt)
-            if (wait > 0) delay(wait)
-            lastRequestAt = System.currentTimeMillis()
-        }
-    }
+    private val gate = RequestGate()
+    private suspend fun throttle() = gate.awaitSlot()
 
     private val json = Json {
         ignoreUnknownKeys = true
