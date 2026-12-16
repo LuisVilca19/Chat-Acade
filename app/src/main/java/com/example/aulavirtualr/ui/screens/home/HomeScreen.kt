@@ -1,5 +1,6 @@
 package com.example.aulavirtualr.ui.screens.home
 
+import com.example.aulavirtualr.ui.navigation.ModeSelector
 import com.example.aulavirtualr.ui.screens.assistant.taskStage
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -141,6 +142,7 @@ fun HomeScreen(
     ) {
         item(key = "header") {
             HomeHeader(
+                onAssistant = onOpenAssistant,
                 firstName = firstName,
                 period = RepositoryProvider.period(),
                 onCalendarClick = onOpenCalendar,
@@ -315,6 +317,7 @@ fun HomeScreen(
 
 @Composable
 private fun HomeHeader(
+    onAssistant: () -> Unit,
     firstName: String,
     period: Int,
     onCalendarClick: () -> Unit,
@@ -339,15 +342,11 @@ private fun HomeHeader(
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
+            ModeSelector(assistant = false, onSwitch = onAssistant)
             Text(
-                text = "Hola, $firstName",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground,
+                text = "Hola, $firstName · $period",
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "Periodo $period",
+                overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

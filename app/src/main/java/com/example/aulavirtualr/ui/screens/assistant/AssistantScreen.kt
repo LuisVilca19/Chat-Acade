@@ -1,5 +1,6 @@
 package com.example.aulavirtualr.ui.screens.assistant
 
+import com.example.aulavirtualr.ui.navigation.ModeSelector
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -88,6 +89,7 @@ private enum class WorkspacePanel { NONE, THREADS, SPEC }
 
 @Composable
 fun AssistantScreen(
+    onOpenAula: () -> Unit,
     requestedTask: Activity?,
     onConsumed: () -> Unit,
     onOpenSpaces: () -> Unit,
@@ -212,6 +214,7 @@ fun AssistantScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             AssistantTopBar(
+                onOpenAula = onOpenAula,
                 onOpenThreads = {
                     panel = if (panel == WorkspacePanel.THREADS) {
                         WorkspacePanel.NONE
@@ -509,6 +512,7 @@ fun AssistantScreen(
 
 @Composable
 private fun AssistantTopBar(
+    onOpenAula: () -> Unit,
     onOpenThreads: () -> Unit,
     onOpenSpec: () -> Unit
 ) {
@@ -521,18 +525,8 @@ private fun AssistantTopBar(
         IconButton(onClick = onOpenThreads) {
             Icon(Icons.Outlined.Menu, contentDescription = "Hilos")
         }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "TRAZO",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Asistente académico",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+        Box(Modifier.weight(1f)) {
+            ModeSelector(assistant = true, onSwitch = onOpenAula)
         }
         IconButton(onClick = onOpenSpec) {
             Icon(

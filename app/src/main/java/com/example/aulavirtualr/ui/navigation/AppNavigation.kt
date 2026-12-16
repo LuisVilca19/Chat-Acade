@@ -88,6 +88,7 @@ fun AppNavigation(
     val showBottomBar = currentRoute != null &&
         currentRoute != ROUTE_SPLASH &&
         currentRoute != ROUTE_LOGIN &&
+        currentRoute != ROUTE_ASSISTANT &&
         !(currentRoute == ROUTE_HOME &&
             dashboard.loading &&
             dashboard.courses.isEmpty())
@@ -230,6 +231,7 @@ fun AppNavigation(
 
             composable(ROUTE_ASSISTANT) {
                 AssistantScreen(
+                    onOpenAula = { navigateToTab(ROUTE_HOME) },
                     requestedTask = requested.value,
                     onConsumed = { requested.value = null },
                     onOpenSpaces = { navigateToTab(ROUTE_SPACES) },
